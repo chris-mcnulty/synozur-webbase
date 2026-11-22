@@ -30,3 +30,4 @@
 - [Crawler request semantics](crawler-test-request-semantics.md) — a synthetic crawler User-Agent on fetch still carries browser-like headers; test raw HTTP separately.
 - [Private customer content](private-customer-content.md) — confidential SPE-only pages, explicit organization previews, scoped shared identities, and uploaded-script isolation.
 - [Orion reporting semantics](orion-reporting-semantics.md) — annual Core/All sessions are primary; Orion visits count as marketing sessions, never activity or unique people.
+- [SPE image caching](spe-image-caching.md) — reduce public-image reads without new storage; private customer assets stay outside the cache.

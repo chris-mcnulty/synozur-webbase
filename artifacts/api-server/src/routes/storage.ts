@@ -10,6 +10,7 @@ import {
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { stashSpeUpload } from "../lib/storage/spe/uploadCache";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import { cachedPublicImage, isCacheablePublicImage, publicImageIdentity } from "../lib/storage/publicImageCache";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -581,7 +582,7 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     // buys us SPE/GCS dispatch and crash-safe rollback.
     const overlay = await db.query.mediaTable.findFirst({
       where: eq(mediaTable.storageKey, storageKey),
-      columns: { storageKey: true, speFileId: true, speContainerId: true, originalName: true },
+      columns: { storageKey: true, speFileId: true, speContainerId: true, originalName: true, mime: true, byteSize: true },
     });
 
     // Legacy `assets` rows (e.g. white-paper PDFs uploaded pre-media-table)
@@ -597,6 +598,19 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     }
 
     let response: globalThis.Response;
+    // The media-library route is public; private customer assets use separate
+    // authenticated routes/tables and must never enter this cache. Resolve the
+    // row on every request so deleted/replaced identities cannot hit old entries.
+    if (overlay && isCacheablePublicImage(overlay)) {
+      response = await cachedPublicImage(
+        publicImageIdentity(overlay), parseWidth(req), parseFormat(req),
+        () => objectStorageService.downloadObject(objectStorageService.speRef(
+          overlay.storageKey, overlay.speFileId!, overlay.speContainerId!,
+        )),
+      );
+      await streamObjectToResponse(response, res, null, parseFormat(req));
+      return;
+    }
     if (overlay?.speFileId) {
       // Migrated row → read via SPE. The ref shape carries speFileId so
       // `downloadObject` dispatches to the SPE backend internally; pass
