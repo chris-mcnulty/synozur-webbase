@@ -1,5 +1,13 @@
 # Synozur Alliance — Product Backlog
 
+## Deferred — Bot filtering and crawler cost controls
+
+- [ ] Investigate and implement targeted bot filtering to reduce crawler-driven operating costs, including repeated SPE image downloads and page-processing load.
+  - Identify expensive routes and verify crawler identity rather than trusting Googlebot or other User-Agent strings alone.
+  - Evaluate rate limits, caching, and controls for abusive or unnecessary requests while preserving legitimate visitors and search indexing.
+  - Measure request volume, SPE reads, and processing impact before and after changes.
+  - Deferred at the user's request; no live filtering or robots.txt changes are authorized by this backlog entry.
+
 > Last updated: May 4, 2026  
 > 11 tracked tasks · 3 strategic roadmap items · 53 merged · 0 cancelled (older merged / cancelled rows rolled over per the convention noted below)
 
