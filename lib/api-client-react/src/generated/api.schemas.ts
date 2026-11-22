@@ -5,6 +5,33 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface RuntimeMetricDay {
+  day: string;
+  samples: number;
+  instances: number;
+  rssP95: number;
+  rssMax: number;
+  heapMax: number;
+  cacheMax: number;
+  /** @nullable */
+  containerMax: number | null;
+  /** @nullable */
+  limitMin: number | null;
+  /** @nullable */
+  utilizationMax: number | null;
+  hits: number;
+  misses: number;
+  evictions: number;
+  failures: number;
+  coalesced: number;
+  rejected: number;
+}
+
+export interface RuntimeMetrics {
+  days: number;
+  rows: RuntimeMetricDay[];
+}
+
 export interface OrionTrafficDateCount {
   date: string;
   count: number;
@@ -4497,6 +4524,14 @@ export type NotFoundResponse = ErrorEnvelope;
  * Bad request
  */
 export type BadRequestResponse = ErrorEnvelope;
+
+export type GetRuntimeMetricsParams = {
+  /**
+   * @minimum 1
+   * @maximum 60
+   */
+  days?: number;
+};
 
 export type GetCmsOrionTrafficParams = {
   from: string;

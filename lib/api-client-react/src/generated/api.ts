@@ -111,6 +111,7 @@ import type {
   GetPrivateCustomerNarration200,
   GetPrivateCustomerNarrationParams,
   GetPrivateCustomerPageParams,
+  GetRuntimeMetricsParams,
   GetSharedOrganizationSession200,
   HealthStatus,
   IngestTrafficBatch202,
@@ -197,6 +198,7 @@ import type {
   RetryFailedAdminFormSubmissionsParams,
   RetryFailedSubmissionsResult,
   RotateSharedOrganizationAccount200,
+  RuntimeMetrics,
   ScheduleCmsPostBody,
   Service,
   ServiceDetail,
@@ -250,6 +252,96 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetRuntimeMetricsUrl = (params?: GetRuntimeMetricsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/cms/runtime-metrics?${stringifiedParams}`
+    : `/api/cms/runtime-metrics`;
+};
+
+export const getRuntimeMetrics = async (
+  params?: GetRuntimeMetricsParams,
+  options?: RequestInit,
+): Promise<RuntimeMetrics> => {
+  return customFetch<RuntimeMetrics>(getGetRuntimeMetricsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRuntimeMetricsQueryKey = (
+  params?: GetRuntimeMetricsParams,
+) => {
+  return [`/api/cms/runtime-metrics`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetRuntimeMetricsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRuntimeMetrics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetRuntimeMetricsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuntimeMetrics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetRuntimeMetricsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRuntimeMetrics>>
+  > = ({ signal }) => getRuntimeMetrics(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRuntimeMetrics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRuntimeMetricsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRuntimeMetrics>>
+>;
+export type GetRuntimeMetricsQueryError = ErrorType<void>;
+
+export function useGetRuntimeMetrics<
+  TData = Awaited<ReturnType<typeof getRuntimeMetrics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetRuntimeMetricsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuntimeMetrics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRuntimeMetricsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Read an app-wide Orion aggregate snapshot without importing traffic.

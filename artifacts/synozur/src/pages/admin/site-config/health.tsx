@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { RuntimeHealth } from "@/components/admin/RuntimeHealth";
 import { useToast } from "@/hooks/use-toast";
 import {
   useCmsGetSiteHealth,
@@ -135,6 +136,7 @@ export default function SiteHealth() {
         </Select>
       }
     >
+      <RuntimeHealth />
       {isLoading && (
         <div className="flex items-center gap-2 text-muted-foreground py-12">
           <Loader2 className="h-4 w-4 animate-spin" />

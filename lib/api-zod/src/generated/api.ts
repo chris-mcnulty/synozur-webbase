@@ -7,6 +7,41 @@
  */
 import * as zod from "zod";
 
+export const getRuntimeMetricsQueryDaysDefault = 30;
+export const getRuntimeMetricsQueryDaysMax = 60;
+
+export const GetRuntimeMetricsQueryParams = zod.object({
+  days: zod.coerce
+    .number()
+    .min(1)
+    .max(getRuntimeMetricsQueryDaysMax)
+    .default(getRuntimeMetricsQueryDaysDefault),
+});
+
+export const GetRuntimeMetricsResponse = zod.object({
+  days: zod.number(),
+  rows: zod.array(
+    zod.object({
+      day: zod.string(),
+      samples: zod.number(),
+      instances: zod.number(),
+      rssP95: zod.number(),
+      rssMax: zod.number(),
+      heapMax: zod.number(),
+      cacheMax: zod.number(),
+      containerMax: zod.number().nullable(),
+      limitMin: zod.number().nullable(),
+      utilizationMax: zod.number().nullable(),
+      hits: zod.number(),
+      misses: zod.number(),
+      evictions: zod.number(),
+      failures: zod.number(),
+      coalesced: zod.number(),
+      rejected: zod.number(),
+    }),
+  ),
+});
+
 /**
  * @summary Read an app-wide Orion aggregate snapshot without importing traffic.
  */

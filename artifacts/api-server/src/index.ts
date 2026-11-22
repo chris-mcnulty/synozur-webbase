@@ -19,6 +19,7 @@ import { seedWhitePaperAssignmentsIfMissing } from "./lib/whitePaperAssignmentsS
 import { repairImportedVideoContent } from "./lib/videoContentSeed";
 import { initializeChapterAudio } from "./lib/chapterAudio/repository";
 import { startChapterAudioWorker } from "./lib/chapterAudio/worker";
+import { startRuntimeMetrics } from "./lib/runtimeMetrics";
 
 const rawPort = process.env["PORT"];
 
@@ -52,6 +53,7 @@ try {
   logger.warn("Chapter Audio initialization failed; the rest of the site will continue normally");
 }
 const chapterAudioWorker = startChapterAudioWorker();
+const runtimeMetricsWorker = startRuntimeMetrics();
 
 const server = app.listen(port, (err) => {
   if (err) {
@@ -86,6 +88,7 @@ function shutdown(signal: string) {
   retentionWorker.stop();
   briefingSubscriptionWorker.stop();
   chapterAudioWorker.stop();
+  runtimeMetricsWorker.stop();
   stopHubspotWorker();
   clearInterval(sessionGc);
   server.close(() => process.exit(0));

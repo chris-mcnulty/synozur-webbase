@@ -12,6 +12,10 @@ export class PublicImageCache {
   private entries = new Map<string, Entry>();
   private pending = new Map<string, Promise<Image>>();
   private used = 0;
+  private counters = { hits: 0, misses: 0, coalesced: 0, evictions: 0, expirations: 0, failures: 0, rejected: 0, oversized: 0 };
+  snapshot() {
+    return { ...this.counters, bytes: this.used, budget: this.budget, entries: this.entries.size, pending: this.pending.size };
+  }
   constructor(
     private budget = 128 * 1024 * 1024,
     private ttl = TTL_MS,
@@ -23,34 +27,45 @@ export class PublicImageCache {
     if (found) {
       this.entries.delete(key);
       if (found.expires > this.now()) {
+        this.counters.hits++;
         this.entries.set(key, found);
         return found.image;
       }
       this.used -= found.image.bytes.length;
+      this.counters.expirations++;
     }
     const running = this.pending.get(key);
-    if (running) return running;
+    if (running) { this.counters.coalesced++; return running; }
     // Bound simultaneous distinct cache fills as well as retained bytes.
-    if (this.pending.size >= 8) throw new Error("Public image cache is busy; retry shortly");
+    if (this.pending.size >= 8) {
+      this.counters.rejected++;
+      throw new Error("Public image cache is busy; retry shortly");
+    }
+    this.counters.misses++;
     const promise = Promise.resolve().then(load).then(image => {
       if (image.bytes.length <= Math.min(this.budget, MAX_IMAGE_BYTES)) {
         while (this.used + image.bytes.length > this.budget && this.entries.size) {
           const oldest = this.entries.keys().next().value!;
           this.used -= this.entries.get(oldest)!.image.bytes.length;
           this.entries.delete(oldest);
+          this.counters.evictions++;
         }
         this.entries.set(key, { image, expires: this.now() + this.ttl });
         this.used += image.bytes.length;
-      }
+      } else this.counters.oversized++;
       return image;
-    }).finally(() => this.pending.delete(key));
+    }).catch(error => { this.counters.failures++; throw error; })
+      .finally(() => this.pending.delete(key));
     this.pending.set(key, promise);
     return promise;
   }
 }
 
-const originals = new PublicImageCache();
-const variants = new PublicImageCache(64 * 1024 * 1024);
+const originals = new PublicImageCache(1280 * 1024 * 1024);
+const variants = new PublicImageCache(256 * 1024 * 1024);
+export function publicImageCacheStats() {
+  return { originals: originals.snapshot(), variants: variants.snapshot() };
+}
 const rasterTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/tiff"]);
 
 export function isCacheablePublicImage(row: {

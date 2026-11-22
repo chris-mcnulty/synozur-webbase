@@ -14,3 +14,14 @@ chapter audio, or arbitrary SPE item IDs. Re-resolve the media record before
 serving cached bytes. Explain that process-local caches clear on restart and
 are not shared across instances. Browser caching remains conservative rather
 than promising instantaneous revocation of long-lived public CDN entries.
+
+Assess cache sizing together with retained memory observations over several weeks,
+not just a single process snapshot. Keep observation history across restarts and
+identify each process separately; do not add cumulative cache counters repeatedly
+or use host RAM as the deployment's memory limit.
+
+**Why:** The user approved a larger cache only with visibility into whether memory
+capacity needs to increase. Process-local caching can multiply across instances.
+
+**How to apply:** Preserve SPE as source, separate process RAM from container usage,
+label sampled peaks and gaps honestly, and do not change production sizing without approval.

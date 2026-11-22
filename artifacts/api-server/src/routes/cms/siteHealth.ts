@@ -10,8 +10,15 @@ import {
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../../middlewares/auth";
 import { summariseTokenUsage } from "../../lib/aiChatSession";
+import { runtimeHistory } from "../../lib/runtimeMetrics";
 
 const router: IRouter = Router();
+router.get("/cms/runtime-metrics", requireAuth, requireRole("admin", "editor"), async (req, res) => {
+  const parsed = z.coerce.number().int().min(1).max(60).default(30).safeParse(req.query.days);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid days" }); return; }
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await runtimeHistory(parsed.data));
+});
 
 const Query = z.object({
   windowDays: z.coerce.number().int().min(1).max(90).default(7),

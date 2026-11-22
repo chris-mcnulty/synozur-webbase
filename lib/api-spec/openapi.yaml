@@ -68,6 +68,25 @@ tags:
   - name: CmsApiKeys
     description: Admin API key management for machine-to-machine access.
 paths:
+  /cms/runtime-metrics:
+    get:
+      operationId: getRuntimeMetrics
+      tags: [SiteHealth]
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, minimum: 1, maximum: 60, default: 30 }
+      responses:
+        "200":
+          description: Daily per-process memory and cache observations, retained for 60 days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeMetrics"
+        "401":
+          description: Sign-in required
+        "403":
+          description: Editor or administrator required
   /cms/traffic/orion:
     get:
       operationId: getCmsOrionTraffic
@@ -5369,6 +5388,34 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    RuntimeMetrics:
+      type: object
+      required: [days, rows]
+      properties:
+        days: { type: integer }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/RuntimeMetricDay" }
+    RuntimeMetricDay:
+      type: object
+      required: [day, samples, instances, rssP95, rssMax, heapMax, cacheMax, containerMax, limitMin, utilizationMax, hits, misses, evictions, failures, coalesced, rejected]
+      properties:
+        day: { type: string }
+        samples: { type: integer }
+        instances: { type: integer }
+        rssP95: { type: number }
+        rssMax: { type: number }
+        heapMax: { type: number }
+        cacheMax: { type: number }
+        containerMax: { type: [number, "null"] }
+        limitMin: { type: [number, "null"] }
+        utilizationMax: { type: [number, "null"] }
+        hits: { type: number }
+        misses: { type: number }
+        evictions: { type: number }
+        failures: { type: number }
+        coalesced: { type: number }
+        rejected: { type: number }
     OrionTrafficSnapshot:
       type: object
       required: [data, fetchedAt, stale]
