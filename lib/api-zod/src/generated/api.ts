@@ -40,6 +40,45 @@ export const GetRuntimeMetricsResponse = zod.object({
       rejected: zod.number(),
     }),
   ),
+  status: zod
+    .object({
+      level: zod.enum(["ok", "unknown", "warning", "critical"]),
+      evaluatedAt: zod.coerce.date(),
+      latestSampleAt: zod.coerce.date().nullable(),
+      latestSampleAgeMinutes: zod.number().nullable(),
+      currentProcesses: zod.number(),
+      processesSeen: zod.number(),
+      thresholds: zod.object({
+        warnPercent: zod.number(),
+        criticalPercent: zod.number(),
+        consecutiveSamples: zod.number(),
+        intervalMinutes: zod.number(),
+        continuityMinutes: zod.number(),
+        staleAfterMinutes: zod.number(),
+        stoppedAfterMinutes: zod.number(),
+        lookbackHours: zod.number(),
+      }),
+      alerts: zod.array(
+        zod.object({
+          kind: zod.enum([
+            "no_samples",
+            "stale_samples",
+            "sampler_failing",
+            "sustained_pressure",
+            "limit_unknown",
+            "sampling_gap",
+            "restart",
+          ]),
+          severity: zod.enum(["info", "warning", "critical"]),
+          instance: zod.string().nullable(),
+          since: zod.coerce.date().nullable(),
+          message: zod.string(),
+        }),
+      ),
+    })
+    .describe(
+      "Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.",
+    ),
 });
 
 /**

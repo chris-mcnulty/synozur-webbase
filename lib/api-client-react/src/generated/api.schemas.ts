@@ -27,9 +27,79 @@ export interface RuntimeMetricDay {
   rejected: number;
 }
 
+export type RuntimeStatusLevel =
+  (typeof RuntimeStatusLevel)[keyof typeof RuntimeStatusLevel];
+
+export const RuntimeStatusLevel = {
+  ok: "ok",
+  unknown: "unknown",
+  warning: "warning",
+  critical: "critical",
+} as const;
+
+export type RuntimeAlertKind =
+  (typeof RuntimeAlertKind)[keyof typeof RuntimeAlertKind];
+
+export const RuntimeAlertKind = {
+  no_samples: "no_samples",
+  stale_samples: "stale_samples",
+  sampler_failing: "sampler_failing",
+  sustained_pressure: "sustained_pressure",
+  limit_unknown: "limit_unknown",
+  sampling_gap: "sampling_gap",
+  restart: "restart",
+} as const;
+
+export type RuntimeAlertSeverity =
+  (typeof RuntimeAlertSeverity)[keyof typeof RuntimeAlertSeverity];
+
+export const RuntimeAlertSeverity = {
+  info: "info",
+  warning: "warning",
+  critical: "critical",
+} as const;
+
+export interface RuntimeAlert {
+  kind: RuntimeAlertKind;
+  severity: RuntimeAlertSeverity;
+  /** @nullable */
+  instance: string | null;
+  /** @nullable */
+  since: string | null;
+  message: string;
+}
+
+export type RuntimeStatusThresholds = {
+  warnPercent: number;
+  criticalPercent: number;
+  consecutiveSamples: number;
+  intervalMinutes: number;
+  continuityMinutes: number;
+  staleAfterMinutes: number;
+  stoppedAfterMinutes: number;
+  lookbackHours: number;
+};
+
+/**
+ * Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.
+ */
+export interface RuntimeStatus {
+  level: RuntimeStatusLevel;
+  evaluatedAt: string;
+  /** @nullable */
+  latestSampleAt: string | null;
+  /** @nullable */
+  latestSampleAgeMinutes: number | null;
+  currentProcesses: number;
+  processesSeen: number;
+  thresholds: RuntimeStatusThresholds;
+  alerts: RuntimeAlert[];
+}
+
 export interface RuntimeMetrics {
   days: number;
   rows: RuntimeMetricDay[];
+  status: RuntimeStatus;
 }
 
 export interface OrionTrafficDateCount {

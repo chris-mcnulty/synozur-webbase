@@ -5390,12 +5390,48 @@ components:
   schemas:
     RuntimeMetrics:
       type: object
-      required: [days, rows]
+      required: [days, rows, status]
       properties:
         days: { type: integer }
         rows:
           type: array
           items: { $ref: "#/components/schemas/RuntimeMetricDay" }
+        status: { $ref: "#/components/schemas/RuntimeStatus" }
+    RuntimeStatus:
+      type: object
+      description: Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.
+      required: [level, evaluatedAt, latestSampleAt, latestSampleAgeMinutes, currentProcesses, processesSeen, thresholds, alerts]
+      properties:
+        level: { type: string, enum: [ok, unknown, warning, critical] }
+        evaluatedAt: { type: string, format: date-time }
+        latestSampleAt: { type: [string, "null"], format: date-time }
+        latestSampleAgeMinutes: { type: [number, "null"] }
+        currentProcesses: { type: integer }
+        processesSeen: { type: integer }
+        thresholds:
+          type: object
+          required: [warnPercent, criticalPercent, consecutiveSamples, intervalMinutes, continuityMinutes, staleAfterMinutes, stoppedAfterMinutes, lookbackHours]
+          properties:
+            warnPercent: { type: number }
+            criticalPercent: { type: number }
+            consecutiveSamples: { type: integer }
+            intervalMinutes: { type: number }
+            continuityMinutes: { type: number }
+            staleAfterMinutes: { type: number }
+            stoppedAfterMinutes: { type: number }
+            lookbackHours: { type: number }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/RuntimeAlert" }
+    RuntimeAlert:
+      type: object
+      required: [kind, severity, instance, since, message]
+      properties:
+        kind: { type: string, enum: [no_samples, stale_samples, sampler_failing, sustained_pressure, limit_unknown, sampling_gap, restart] }
+        severity: { type: string, enum: [info, warning, critical] }
+        instance: { type: [string, "null"] }
+        since: { type: [string, "null"], format: date-time }
+        message: { type: string }
     RuntimeMetricDay:
       type: object
       required: [day, samples, instances, rssP95, rssMax, heapMax, cacheMax, containerMax, limitMin, utilizationMax, hits, misses, evictions, failures, coalesced, rejected]

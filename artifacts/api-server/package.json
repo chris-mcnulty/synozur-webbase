@@ -81,6 +81,7 @@
     "test:sitemap-faq": "node --import tsx --test src/routes/seo.sitemap.test.ts",
     "test:geo-ip": "node --import tsx --test src/lib/geoIp.test.ts",
     "test:booking-share-image": "node --experimental-test-module-mocks --import tsx --test src/routes/bookings.shareImage.test.ts",
+    "test:runtime-metrics": "node --import tsx --test src/lib/runtimeMetrics.test.ts",
     "test:topic-collections": "node --import tsx --test src/lib/topicCollections.test.ts"
   },
   "dependencies": {

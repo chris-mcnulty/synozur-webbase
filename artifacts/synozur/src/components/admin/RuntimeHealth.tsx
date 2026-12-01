@@ -1,8 +1,47 @@
 import { useState } from "react";
-import { useGetRuntimeMetrics, getGetRuntimeMetricsQueryKey } from "@workspace/api-client-react";
+import { useGetRuntimeMetrics, getGetRuntimeMetricsQueryKey, type RuntimeStatus } from "@workspace/api-client-react";
 import { Card } from "@/components/ui/card";
 
 const mib = (n: number | null) => n == null ? "Unavailable" : `${(n / 1048576).toFixed(0)} MiB`;
+
+const levelLabel: Record<RuntimeStatus["level"], string> = {
+  ok: "Healthy", unknown: "Unknown", warning: "Warning", critical: "Critical",
+};
+const levelClass: Record<string, string> = {
+  ok: "border-green-600/40 bg-green-600/10", unknown: "border-muted-foreground/40 bg-muted",
+  warning: "border-amber-500/50 bg-amber-500/10", critical: "border-destructive/60 bg-destructive/10",
+  info: "text-muted-foreground",
+};
+
+function RuntimeStatusPanel({ status }: { status: RuntimeStatus }) {
+  const t = status.thresholds;
+  const urgent = status.alerts.filter(a => a.severity !== "info");
+  const info = status.alerts.filter(a => a.severity === "info");
+  return (
+    <div role={urgent.length ? "alert" : "status"} className={`border rounded p-3 space-y-2 ${levelClass[status.level]}`}>
+      <p className="font-medium">
+        Memory status: {levelLabel[status.level]}
+        <span className="font-normal text-sm text-muted-foreground">
+          {" "}· {status.currentProcesses} reporting process(es)
+          {status.latestSampleAgeMinutes == null ? " · no recent samples" : ` · latest sample ${status.latestSampleAgeMinutes} min ago`}
+        </span>
+      </p>
+      {status.level === "unknown" && !status.alerts.length && <p className="text-sm">No process is currently reporting.</p>}
+      {!!urgent.length && <ul className="text-sm list-disc pl-5">{urgent.map((a, i) =>
+        <li key={i}><strong className="capitalize">{a.severity}</strong>{a.instance && ` (process ${a.instance})`}: {a.message}{a.since && <span className="text-muted-foreground"> Since {new Date(a.since).toLocaleString()}.</span>}</li>)}</ul>}
+      {!!info.length && <details className="text-sm"><summary className="cursor-pointer">{info.length} informational note(s) in the last {t.lookbackHours} hours</summary>
+        <ul className="list-disc pl-5 mt-1 text-muted-foreground">{info.slice(0, 20).map((a, i) =>
+          <li key={i}>{a.instance && `Process ${a.instance}: `}{a.message}{a.since && ` (${new Date(a.since).toLocaleString()})`}</li>)}</ul>
+        {info.length > 20 && <p className="text-muted-foreground">…and {info.length - 20} more.</p>}
+      </details>}
+      <p className="text-xs text-muted-foreground">
+        Warning at ≥{t.warnPercent}% (critical ≥{t.criticalPercent}%) of the container limit for {t.consecutiveSamples} consecutive samples in one process with no missed {t.intervalMinutes}-minute sample between them — a single spike never alerts.
+        Monitoring is flagged late after {t.staleAfterMinutes} min without a sample and stopped after {t.stoppedAfterMinutes} min.
+        Alerts appear here and in server logs only; no emails or other external messages are sent.
+      </p>
+    </div>
+  );
+}
 
 export function RuntimeHealth() {
   const [days, setDays] = useState(30);
@@ -22,6 +61,7 @@ export function RuntimeHealth() {
         Originals: 1.25 GiB; resized images: 256 MiB per server process. Observations every five minutes, retained for 60 days across restarts.
         Production history starts after publication. UTC days; no visitor or file content is recorded.
       </p>
+      {query.data?.status && <RuntimeStatusPanel status={query.data.status} />}
       {query.isLoading && <p role="status">Loading memory history…</p>}
       {query.isError && <p role="alert" className="text-destructive">Memory history could not be loaded. <button className="underline" onClick={() => void query.refetch()}>Retry</button></p>}
       {query.data && !rows.length && <p>No samples yet. The first sample is recorded when the server starts.</p>}

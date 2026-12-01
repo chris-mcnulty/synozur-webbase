@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RuntimeMetricDay } from "./runtimeMetricDay";
+import type { RuntimeStatus } from "./runtimeStatus";
 
 export interface RuntimeMetrics {
   days: number;
   rows: RuntimeMetricDay[];
+  status: RuntimeStatus;
 }
