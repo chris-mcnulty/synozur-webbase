@@ -10,16 +10,10 @@
     "status": "published",
     "blocks": [
       {
-        "type": "hero",
+        "type": "splitHero",
         "eyebrow": "Tribal Nations & First Nations",
         "title": "Build trusted AI capability. Governed by your Nation.",
         "subtitle": "The Champion System helps U.S. Tribal Nations and Canadian First Nations build sustainable AI capability—designed in partnership, grounded in community priorities, and governed by each Nation.",
-        "theme": "nebula"
-      },
-      {
-        "type": "cta",
-        "heading": "",
-        "theme": "nebula",
         "buttons": [
           {
             "label": "Start a context conversation",
@@ -31,7 +25,13 @@
             "href": "#one-system-capability-built-within-your-nation",
             "variant": "secondary"
           }
-        ]
+        ],
+        "image": {
+          "url": "/images/tribal/city-conversation.jpg",
+          "alt": "Two people talking and smiling as they cross a city street.",
+          "focalX": 66,
+          "focalY": 45
+        }
       },
       {
         "type": "richText",
@@ -39,35 +39,110 @@
         "bodyHtml": "<p>AI creates value when it fits real work, reflects community priorities, and earns people’s trust. Introducing tools alone does not build the skills, relationships, or local ownership needed to sustain their use.</p><p>Your Nation defines the priorities. Together, we build the shared vision, champion capacity, practical experience, and governance that help turn those priorities into lasting capability.</p>"
       },
       {
-        "type": "richText",
-        "heading": "One system. Capability built within your Nation.",
-        "bodyHtml": "<p>The Champion System brings leadership alignment, foundational skills, champion development, and focused AI Labs into one coordinated approach.</p><p>It supports the full North Star Method™ journey—from understanding your starting point to sustaining trusted adoption. Aurora™, our standalone champion-network program, is the flagship offer; a Champion Module can also be delivered within the AI &amp; North Star Sprint.</p>"
+        "type": "governanceDiagram",
+        "eyebrow": "Your Nation decides",
+        "heading": "Your Nation defines the boundaries.",
+        "intro": "Your Nation’s designated leaders and advisers guide the requirements for data access, human oversight, approvals, and accountability. The program is shaped around those decisions, with governance reinforced through operations.",
+        "inputs": [
+          "Nation-selected authority",
+          "Community input"
+        ],
+        "steps": [
+          {
+            "title": "Priorities & boundaries"
+          },
+          {
+            "title": "AI oversight"
+          },
+          {
+            "title": "Authorized use"
+          },
+          {
+            "title": "Outcomes & review"
+          }
+        ],
+        "feedbackLabel": "Review informs priorities and participation",
+        "guardrailsLabel": "Applies throughout",
+        "guardrails": [
+          "Human oversight",
+          "Data access",
+          "Consent",
+          "Accountability"
+        ],
+        "caption": "Illustrative model—decision rights and participation are defined with each Nation."
       },
       {
-        "type": "cardGrid",
+        "type": "mediaText",
+        "eyebrow": "Capability stays in the community",
+        "heading": "One system. Capability built within your Nation.",
+        "bodyHtml": "<p>The Champion System brings leadership alignment, foundational skills, champion development, and focused AI Labs into one coordinated approach.</p><p>It supports the full North Star Method™ journey—from understanding your starting point to sustaining trusted adoption. Aurora™, our standalone champion-network program, is the flagship offer; a Champion Module can also be delivered within the AI &amp; North Star Sprint.</p>",
+        "image": {
+          "url": "/images/tribal/computer-lab.jpg",
+          "alt": "A woman leans in to help a person working at a computer in a bright computer lab.",
+          "focalX": 62,
+          "focalY": 40
+        },
+        "imageSide": "right",
+        "theme": "dark"
+      },
+      {
+        "type": "rolesEcosystem",
+        "eyebrow": "Capability grows through shared contribution",
         "heading": "Five roles that support local capability",
-        "cards": [
+        "centerLabel": "Nation Priorities",
+        "centerDescription": "The shared center every role connects to",
+        "roles": [
           {
             "title": "Community Vision Holder",
-            "description": "Connects practical AI opportunities to the Nation’s priorities and long-term direction."
+            "description": "Connects work to community-defined priorities."
           },
           {
             "title": "Relationship Steward",
-            "description": "Builds the relationships and shared understanding that support trust and participation."
+            "description": "Builds trust and keeps dialogue open."
           },
           {
             "title": "Capacity Builder",
-            "description": "Helps people develop skills, confidence, and the ability to support others."
+            "description": "Develops skills and shares knowledge."
           },
           {
             "title": "Solution Creator",
-            "description": "Co-creates practical tools and approaches around community and departmental needs."
+            "description": "Turns agreed priorities into practical tools."
           },
           {
             "title": "Trusted Voice",
-            "description": "Brings questions, experience, and community perspectives into decisions about adoption."
+            "description": "Communicates clearly and brings feedback."
           }
-        ]
+        ],
+        "caption": "Illustrative contribution roles—not prescribed job titles or a required staffing structure."
+      },
+      {
+        "type": "methodJourney",
+        "eyebrow": "North Star Method™",
+        "heading": "From shared understanding to sustained capability.",
+        "steps": [
+          {
+            "code": "01",
+            "title": "Assess",
+            "description": "Understand community priorities and practical opportunities. Orion establishes a baseline for champion archetypes and adoption maturity; AI Art of the Possible helps align leadership."
+          },
+          {
+            "code": "02",
+            "title": "Define",
+            "description": "Agree outcomes, champion opportunities, and an operating rhythm. Vega supports the plan, while DLT canvases help frame the work."
+          },
+          {
+            "code": "03",
+            "title": "Deliver",
+            "description": "Put the plan into practice through Vega’s Focus Rhythm and focused AI Labs, with Solution Creators co-creating around community needs."
+          },
+          {
+            "code": "04",
+            "title": "Outcomes",
+            "description": "Sustain a trusted AI operating model with Zenith, Orion, Vega, and Nebula. Reinforce governance through day-to-day operations and use pre/post assessment to understand progress."
+          }
+        ],
+        "throughline": "Your Nation’s governance applies at every stage.",
+        "theme": "dark"
       },
       {
         "type": "cardGrid",
@@ -109,36 +184,28 @@
         ]
       },
       {
-        "type": "cardGrid",
-        "heading": "From shared understanding to sustained capability.",
-        "intro": "North Star Method™",
-        "cards": [
-          {
-            "code": "01",
-            "title": "Assess",
-            "description": "Understand community priorities and practical opportunities. Orion establishes a baseline for champion archetypes and adoption maturity; AI Art of the Possible helps align leadership."
-          },
-          {
-            "code": "02",
-            "title": "Define",
-            "description": "Agree outcomes, champion opportunities, and an operating rhythm. Vega supports the plan, while DLT canvases help frame the work."
-          },
-          {
-            "code": "03",
-            "title": "Deliver",
-            "description": "Put the plan into practice through Vega’s Focus Rhythm and focused AI Labs, with Solution Creators co-creating around community needs."
-          },
-          {
-            "code": "04",
-            "title": "Outcomes",
-            "description": "Sustain a trusted AI operating model with Zenith, Orion, Vega, and Nebula. Reinforce governance through day-to-day operations and use pre/post assessment to understand progress."
-          }
-        ]
+        "type": "imageDivider",
+        "image": {
+          "url": "/images/tribal/sandstone-canyon.jpg",
+          "alt": "",
+          "focalX": 50,
+          "focalY": 55
+        },
+        "height": "md"
       },
       {
-        "type": "richText",
-        "heading": "Measure what matters to your Nation.",
-        "bodyHtml": "<p>Success should reflect the outcomes your Nation values: stronger staff capacity, time returned to community priorities, and practical capability that remains locally owned.</p><p>Together, we agree what to measure and how the evidence will inform decisions. Measures can include:</p><ul><li>Changes in adoption maturity through Orion pre/post assessment.</li><li>Active use and activation of Trusted Voices.</li><li>Sentiment and reuse of practical artifacts.</li><li>Governance telemetry through Zenith.</li></ul><p>These are measures of progress—not promises of a predetermined result.</p><h3>Your Nation defines the boundaries.</h3><p>Your Nation’s designated leaders and advisers guide the requirements for data access, human oversight, approvals, and accountability. The program is shaped around those decisions, with governance reinforced through operations.</p>"
+        "type": "mediaText",
+        "eyebrow": "Technology serves your priorities",
+        "heading": "What we can measure together",
+        "bodyHtml": "<p>Success should reflect the outcomes your Nation values: stronger staff capacity, time returned to community priorities, and practical capability that remains locally owned.</p><p>Together, we agree what to measure and how the evidence will inform decisions. Measures can include:</p><ul><li>Changes in adoption maturity through Orion pre/post assessment.</li><li>Active use and activation of Trusted Voices.</li><li>Sentiment and reuse of practical artifacts.</li><li>Governance telemetry through Zenith.</li></ul><p>These are measures of progress—not promises of a predetermined result.</p>",
+        "image": {
+          "url": "/images/tribal/tablet-conversation.jpg",
+          "alt": "Two people in conversation at a table, one holding a tablet.",
+          "focalX": 58,
+          "focalY": 45
+        },
+        "imageSide": "left",
+        "theme": "tint"
       },
       {
         "type": "cardGrid",
@@ -186,6 +253,12 @@
         "heading": "Start with your priorities.",
         "body": "One conversation to understand your context. A practical next step defined together.",
         "theme": "nebula",
+        "backgroundImage": {
+          "url": "/images/tribal/night-sky.jpg",
+          "alt": "",
+          "focalX": 50,
+          "focalY": 50
+        },
         "buttons": [
           {
             "label": "Start a context conversation",

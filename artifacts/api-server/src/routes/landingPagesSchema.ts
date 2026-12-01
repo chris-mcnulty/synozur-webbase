@@ -53,12 +53,108 @@ const CtaButtonSchema = z.object({
   variant: z.enum(["primary", "secondary"]).optional(),
 });
 
+// Shared photo reference used by the editorial blocks below. `url` is either
+// a bundled static path (e.g. /images/tribal/city-conversation.jpg — the
+// public renderer upgrades known paths to responsive AVIF/WebP/JPEG sets) or
+// a media-library URL. Focal point is a percentage pair used for
+// `object-position` so crops keep the subject in frame at every breakpoint.
+const nonEmpty = (label: string) =>
+  z.string().trim().min(1, `${label} is required`);
+
+const BlockImageSchema = z.object({
+  url: nonEmpty("Image URL"),
+  alt: z.string(),
+  focalX: z.number().min(0).max(100).nullish(),
+  focalY: z.number().min(0).max(100).nullish(),
+});
+
+// Meaningful photos (hero, media/text) must describe themselves; dividers
+// are decorative and may use an empty alt.
+const DescribedImageSchema = BlockImageSchema.extend({
+  alt: nonEmpty("Image alt text"),
+});
+
 const CtaBlockSchema = z.object({
   type: z.literal("cta"),
   heading: z.string(),
   body: z.string().nullish(),
   buttons: z.array(CtaButtonSchema),
   theme: z.enum(["nebula", "light"]).nullish(),
+  // Optional quiet background photo (decorative). Absent → unchanged look.
+  backgroundImage: BlockImageSchema.nullish(),
+});
+
+const SplitHeroBlockSchema = z.object({
+  type: z.literal("splitHero"),
+  eyebrow: z.string().nullish(),
+  title: nonEmpty("Hero title"),
+  subtitle: z.string().nullish(),
+  buttons: z.array(CtaButtonSchema).max(3),
+  image: DescribedImageSchema,
+});
+
+const MediaTextBlockSchema = z.object({
+  type: z.literal("mediaText"),
+  eyebrow: z.string().nullish(),
+  heading: nonEmpty("Section heading"),
+  bodyHtml: z.string(),
+  image: DescribedImageSchema,
+  imageSide: z.enum(["left", "right"]).nullish(),
+  theme: z.enum(["dark", "light", "tint"]).nullish(),
+  buttons: z.array(CtaButtonSchema).max(3).nullish(),
+});
+
+const DiagramStepSchema = z.object({
+  title: nonEmpty("Step title"),
+  description: z.string().nullish(),
+});
+
+const GovernanceDiagramBlockSchema = z.object({
+  type: z.literal("governanceDiagram"),
+  eyebrow: z.string().nullish(),
+  heading: nonEmpty("Diagram heading"),
+  intro: z.string().nullish(),
+  inputs: z.array(nonEmpty("Input label")).min(1).max(4),
+  steps: z.array(DiagramStepSchema).min(2).max(6),
+  feedbackLabel: nonEmpty("Feedback loop label"),
+  guardrailsLabel: z.string().nullish(),
+  guardrails: z.array(nonEmpty("Guardrail label")).min(1).max(6),
+  caption: nonEmpty("Diagram caption"),
+});
+
+const RolesEcosystemBlockSchema = z.object({
+  type: z.literal("rolesEcosystem"),
+  eyebrow: z.string().nullish(),
+  heading: nonEmpty("Diagram heading"),
+  intro: z.string().nullish(),
+  centerLabel: nonEmpty("Centre label"),
+  centerDescription: z.string().nullish(),
+  roles: z.array(z.object({
+    title: nonEmpty("Role title"),
+    description: z.string().nullish(),
+  })).min(3).max(6),
+  caption: nonEmpty("Diagram caption"),
+});
+
+const MethodJourneyBlockSchema = z.object({
+  type: z.literal("methodJourney"),
+  eyebrow: z.string().nullish(),
+  heading: nonEmpty("Section heading"),
+  intro: z.string().nullish(),
+  steps: z.array(z.object({
+    code: z.string().nullish(),
+    title: nonEmpty("Stage name"),
+    description: z.string().nullish(),
+  })).min(2).max(6),
+  throughline: z.string().nullish(),
+  theme: z.enum(["dark", "light"]).nullish(),
+});
+
+const ImageDividerBlockSchema = z.object({
+  type: z.literal("imageDivider"),
+  image: BlockImageSchema,
+  height: z.enum(["sm", "md", "lg"]).nullish(),
+  caption: z.string().nullish(),
 });
 
 const ImageBlockSchema = z.object({
@@ -116,6 +212,12 @@ export const BlockSchema = z.discriminatedUnion("type", [
   ImageBlockSchema,
   FaqBlockSchema,
   CollectionBlockSchema,
+  SplitHeroBlockSchema,
+  MediaTextBlockSchema,
+  GovernanceDiagramBlockSchema,
+  RolesEcosystemBlockSchema,
+  MethodJourneyBlockSchema,
+  ImageDividerBlockSchema,
 ]);
 
 export type LandingPageBlockInput = z.infer<typeof BlockSchema>;

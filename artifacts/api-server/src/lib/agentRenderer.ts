@@ -46,10 +46,14 @@ import {
   polarisEpisodesTable,
   postTags,
   tagsTable,
+  landingPagesTable,
+  landingPageBlocks,
+  isLandingPagePubliclyVisible,
 } from "@workspace/db";
 import { resolveOgData, htmlEscape, SITE_NAME, type OgData } from "./ogResolver";
 import { siteOrigin } from "./siteOrigin";
 import { ricosToHtml } from "./ricos";
+import { renderLandingPageBlocksHtml } from "./landingPageContent";
 
 // Primary public sections every rendered page links to, so an agent can crawl
 // outward from wherever it landed. Mirrors the SPA's primary nav.
@@ -1486,7 +1490,10 @@ async function renderMainContent(
       case "terms":
         return renderTerms();
       default:
-        return "";
+        // Single-segment paths that aren't code-defined hubs are DB landing
+        // pages (/:slug) — render every block's copy so crawlers see the
+        // whole page, not just the meta description.
+        return renderLandingPage(section, og, origin);
     }
   }
 
@@ -1526,6 +1533,17 @@ async function renderMainContent(
     default:
       return "";
   }
+}
+
+async function renderLandingPage(slug: string, og: OgData, origin: string): Promise<string> {
+  if (!/^[a-z0-9-]+$/i.test(slug)) return "";
+  const [row] = await db
+    .select()
+    .from(landingPagesTable)
+    .where(eq(landingPagesTable.slug, slug.toLowerCase()))
+    .limit(1);
+  if (!row || !isLandingPagePubliclyVisible(row)) return "";
+  return renderLandingPageBlocksHtml(landingPageBlocks(row), origin, og.title);
 }
 
 /**

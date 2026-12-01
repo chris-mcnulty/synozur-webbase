@@ -25,11 +25,13 @@ async function main() {
   }
   const blocks = content.blocks.map((block: unknown) => BlockSchema.parse(block));
   // The live URL and this existing development URL intentionally differ.
-  const devBlocks = blocks.map((block: typeof blocks[number]) => block.type === "cta"
-    ? { ...block, buttons: block.buttons.map((button: { href: string }) => ({
-      ...button, href: button.href === "/start/tribal-nations-first-nations-workshop"
-        ? `/start/${booking.slug}` : button.href,
-    })) } : block);
+  // Applies to every block type that carries buttons (cta, splitHero, mediaText).
+  const devHref = (href: string) => href === "/start/tribal-nations-first-nations-workshop"
+    ? `/start/${booking.slug}` : href;
+  const devBlocks = blocks.map((block: typeof blocks[number]) =>
+    "buttons" in block && Array.isArray(block.buttons)
+      ? { ...block, buttons: block.buttons.map((button: { href: string }) => ({ ...button, href: devHref(button.href) })) }
+      : block);
   const backup = `/tmp/tribal-development-before-${Date.now()}.json`;
   writeFileSync(backup, JSON.stringify({ page, booking }, null, 2), { mode: 0o600 });
   const updated = await db.transaction(async (tx) => {

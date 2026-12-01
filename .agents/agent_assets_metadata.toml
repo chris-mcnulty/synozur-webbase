@@ -331,3 +331,59 @@ uri = "file://synozur-content-audit.md"
 type = "text"
 title = "Synozur Site Content Audit — 2026-06-17"
 logical_id = "b5d195b8-e964-46cc-b716-a5008e634334"
+
+[[outputs]]
+id = "3MCqy7hfLCWKpLZERyfel"
+uri = "file://generated-artifacts/tribal-redesign/after-desktop.jpg"
+type = "image"
+title = "Tribal page After — desktop 1440"
+description = "Full-page dev screenshot of /tribal-first-nations (After — desktop 1440)."
+logical_id = "dfccbe48-bebd-49d1-b507-a7dbbef9f7f7"
+content_hash = "sha256:e876e5f0fe615d34ca076cfd7aa39b1e88e8069f3631a4fb81aa1db7573c646f"
+size = 967085
+mtime_ms = 1796154718498
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/dfccbe48-bebd-49d1-b507-a7dbbef9f7f7/c8eef48a-97df-4f0a-a048-e2b3fb4e0d52"
+storage_version_token = "1796155327128002"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "0IqGrqj5-4PGKN65ZAdv-"
+uri = "file://generated-artifacts/tribal-redesign/after-mobile.jpg"
+type = "image"
+title = "Tribal page After — mobile 390"
+description = "Full-page dev screenshot of /tribal-first-nations (After — mobile 390)."
+logical_id = "6bc881e7-5f8f-4e34-9268-ed441909b766"
+content_hash = "sha256:daa606f079a71dc0b62a1ae52ac9f8d125caca6e482432978bde956e49072176"
+size = 699906
+mtime_ms = 1796154718586
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/6bc881e7-5f8f-4e34-9268-ed441909b766/cfe0ecbd-ec5b-4ed1-b991-bc82bfa03147"
+storage_version_token = "1796155327556950"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "ZsLGr2W6xziWhxq0f71PX"
+uri = "file://generated-artifacts/tribal-redesign/before-desktop.jpg"
+type = "image"
+title = "Tribal page Before — desktop"
+description = "Full-page dev screenshot of /tribal-first-nations (Before — desktop)."
+logical_id = "5db3ba9b-5563-4c7c-9ac4-40711ab6c7d9"
+content_hash = "sha256:550b05415b034396def2572cf385a1ef64bd1f70f4b326c25feab87d0dfbca0b"
+size = 557735
+mtime_ms = 1796153136177
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/5db3ba9b-5563-4c7c-9ac4-40711ab6c7d9/31df99d7-efbe-434d-9622-447d8a53f997"
+storage_version_token = "1796155328033786"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "q-BpvyFH3P7_vIst1TuTI"
+uri = "file://generated-artifacts/tribal-redesign/before-mobile.jpg"
+type = "image"
+title = "Tribal page Before — mobile"
+description = "Full-page dev screenshot of /tribal-first-nations (Before — mobile)."
+logical_id = "97f967b2-f59c-4071-8b48-05a2f0cf7bf7"
+content_hash = "sha256:b78b25083f01e57ac450ac0fb78c407e77e736c4fa4f429fc9f3b73379afcb2b"
+size = 438228
+mtime_ms = 1796153138383
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/97f967b2-f59c-4071-8b48-05a2f0cf7bf7/cec906d1-957c-45ec-bcb3-669e2131b654"
+storage_version_token = "1796155328493487"
+content_type = "image/jpeg"

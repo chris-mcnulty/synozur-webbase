@@ -163,12 +163,82 @@ export type CardGridBlock = {
   cards: CardGridBlockCard[];
 };
 
+/** Photo reference shared by editorial blocks; focal values are 0–100 %. */
+export type LandingPageBlockImage = {
+  url: string;
+  alt: string;
+  focalX?: number | null;
+  focalY?: number | null;
+};
+
 export type CtaBlock = {
   type: "cta";
   heading: string;
   body?: string | null;
   buttons: LandingPageCTA[];
   theme?: "nebula" | "light" | null;
+  backgroundImage?: LandingPageBlockImage | null;
+};
+
+export type SplitHeroBlock = {
+  type: "splitHero";
+  eyebrow?: string | null;
+  title: string;
+  subtitle?: string | null;
+  buttons: LandingPageCTA[];
+  image: LandingPageBlockImage;
+};
+
+export type MediaTextBlock = {
+  type: "mediaText";
+  eyebrow?: string | null;
+  heading: string;
+  bodyHtml: string;
+  image: LandingPageBlockImage;
+  imageSide?: "left" | "right" | null;
+  theme?: "dark" | "light" | "tint" | null;
+  buttons?: LandingPageCTA[] | null;
+};
+
+export type GovernanceDiagramBlock = {
+  type: "governanceDiagram";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  inputs: string[];
+  steps: { title: string; description?: string | null }[];
+  feedbackLabel: string;
+  guardrailsLabel?: string | null;
+  guardrails: string[];
+  caption: string;
+};
+
+export type RolesEcosystemBlock = {
+  type: "rolesEcosystem";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  centerLabel: string;
+  centerDescription?: string | null;
+  roles: { title: string; description?: string | null }[];
+  caption: string;
+};
+
+export type MethodJourneyBlock = {
+  type: "methodJourney";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  steps: { code?: string | null; title: string; description?: string | null }[];
+  throughline?: string | null;
+  theme?: "dark" | "light" | null;
+};
+
+export type ImageDividerBlock = {
+  type: "imageDivider";
+  image: LandingPageBlockImage;
+  height?: "sm" | "md" | "lg" | null;
+  caption?: string | null;
 };
 
 export type ImageBlock = {
@@ -237,7 +307,13 @@ export type LandingPageBlock =
   | CtaBlock
   | ImageBlock
   | FaqBlock
-  | CollectionBlock;
+  | CollectionBlock
+  | SplitHeroBlock
+  | MediaTextBlock
+  | GovernanceDiagramBlock
+  | RolesEcosystemBlock
+  | MethodJourneyBlock
+  | ImageDividerBlock;
 
 export const LANDING_PAGE_BLOCK_TYPES = [
   "hero",
@@ -247,6 +323,12 @@ export const LANDING_PAGE_BLOCK_TYPES = [
   "image",
   "faq",
   "collection",
+  "splitHero",
+  "mediaText",
+  "governanceDiagram",
+  "rolesEcosystem",
+  "methodJourney",
+  "imageDivider",
 ] as const;
 export type LandingPageBlockType = (typeof LANDING_PAGE_BLOCK_TYPES)[number];
 

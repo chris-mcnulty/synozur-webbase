@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import { landingPageText } from "../landingPageContent";
 import {
   db,
   editorialChunksTable,
@@ -11,7 +12,6 @@ import {
   applicationsTable,
   landingPagesTable,
   landingPageBlocks,
-  type LandingPageBlock,
   type EditorialSourceKind,
 } from "@workspace/db";
 
@@ -273,52 +273,17 @@ async function loadSources(): Promise<SourceRow[]> {
     });
   }
 
-  // Landing pages — hero/richText/cardGrid/cta/faq blocks extracted as plain
+  // Landing pages — readable copy from every block type extracted as plain
   // text so Ask Synozur can surface resource pages like "AI Training" or
-  // "Microsoft Partner Journey" in cited answers. Image blocks are skipped
-  // (no indexable text). Uses the same isPublic predicate as the public
+  // "Microsoft Partner Journey" in cited answers. Photos contribute only
+  // captions. Uses the same isPublic predicate as the public
   // landing-page route (status=published, active, within publish window).
   const landingPages = await db.select().from(landingPagesTable);
   for (const lp of landingPages) {
     if (!isPublic(lp, { activeRequired: true })) continue;
-    const blocks = landingPageBlocks(lp);
-    const parts: string[] = [];
-    for (const block of blocks as LandingPageBlock[]) {
-      if (block.type === "hero") {
-        if (block.eyebrow) parts.push(block.eyebrow);
-        parts.push(block.title);
-        if (block.subtitle) parts.push(block.subtitle);
-      } else if (block.type === "richText") {
-        if (block.heading) parts.push(block.heading);
-        parts.push(stripHtml(block.bodyHtml));
-      } else if (block.type === "cardGrid") {
-        if (block.heading) parts.push(block.heading);
-        if (block.intro) parts.push(block.intro);
-        for (const card of block.cards) {
-          parts.push(card.title);
-          if (card.description) parts.push(card.description);
-        }
-      } else if (block.type === "cta") {
-        parts.push(block.heading);
-        if (block.body) parts.push(block.body);
-      } else if (block.type === "faq") {
-        if (block.heading) parts.push(block.heading);
-        for (const item of block.items) {
-          parts.push(item.q);
-          parts.push(item.a);
-        }
-      } else if (block.type === "collection") {
-        // Only section copy — the linked items are indexed under their own
-        // sources (and may not be published yet).
-        if (block.heading) parts.push(block.heading);
-        if (block.intro) parts.push(block.intro);
-      }
-      // "image" blocks have no indexable text — skipped intentionally.
-    }
-    const text = parts
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .join("\n\n");
+    // Shared extractor keeps every block type (including diagrams and
+    // media/text sections) indexable in step with the public renderer.
+    const text = landingPageText(landingPageBlocks(lp));
     if (!text.trim()) continue;
     out.push({
       kind: "landing_page",

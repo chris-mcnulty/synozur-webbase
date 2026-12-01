@@ -18,6 +18,15 @@ import { sectionId, isHashOnly } from "@/lib/section-anchor";
 import NotFound from "@/pages/not-found";
 import { EditWedge } from "@/components/edit-wedge";
 import { CollectionSection } from "@/components/landing/CollectionSection";
+import {
+  GovernanceDiagramSection,
+  ImageDividerSection,
+  MediaTextSection,
+  MethodJourneySection,
+  RolesEcosystemSection,
+  SplitHeroSection,
+} from "@/components/landing-blocks/editorial-blocks";
+import { ResponsivePicture } from "@/components/landing-blocks/responsive-picture";
 
 // Public renderer for DB-backed landing pages. Mounted at the public
 // wildcard route `/:slug` — App.tsx delegates here for any single-segment
@@ -252,17 +261,32 @@ function CardItem({ card: c, index }: { card: CardGridCard; index: number }) {
 }
 
 function CtaSection(block: Extract<LandingPageBlock, { type: "cta" }>) {
-  const dark = (block.theme ?? "nebula") === "nebula";
+  // A background photo always sits under a dark scrim, so treat it as dark.
+  const dark = (block.theme ?? "nebula") === "nebula" || Boolean(block.backgroundImage);
   return (
     <section
       id={sectionId(block.heading)}
       className={
         "scroll-mt-28 " + (dark
-          ? "relative overflow-hidden border-t border-border bg-[#0B0B1A] py-20"
+          ? `relative overflow-hidden border-t border-border bg-[#0B0B1A] ${block.backgroundImage ? "py-24 md:py-32" : "py-20"}`
           : "border-t border-border bg-background py-20")
       }
     >
-      {dark && <div className="absolute inset-0 nebula-gradient opacity-15" />}
+      {dark && !block.backgroundImage && <div className="absolute inset-0 nebula-gradient opacity-15" />}
+      {block.backgroundImage && (
+        // Quiet decorative photo behind the invitation; a dark scrim keeps
+        // text contrast at AA regardless of the image.
+        <>
+          <ResponsivePicture
+            image={block.backgroundImage}
+            decorative
+            sizes="100vw"
+            className="absolute inset-0"
+            imgClassName="h-full w-full object-cover opacity-60"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0B1A]/80 via-[#0B0B1A]/65 to-[#0B0B1A]/85" aria-hidden />
+        </>
+      )}
       <div className="container relative z-10 mx-auto max-w-3xl px-4 text-center">
         {block.heading && <h2
           className={
@@ -351,6 +375,18 @@ function renderBlock(block: LandingPageBlock, index: number) {
       return <FaqSection key={index} {...block} />;
     case "collection":
       return <CollectionSection key={index} block={block} />;
+    case "splitHero":
+      return <SplitHeroSection key={index} {...block} />;
+    case "mediaText":
+      return <MediaTextSection key={index} {...block} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramSection key={index} {...block} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemSection key={index} {...block} />;
+    case "methodJourney":
+      return <MethodJourneySection key={index} {...block} />;
+    case "imageDivider":
+      return <ImageDividerSection key={index} {...block} />;
     default:
       return null;
   }

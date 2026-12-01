@@ -36,6 +36,24 @@ import {
 import { api, type ServiceWithSolutions } from "@/lib/api";
 import { CollectionBlockFields } from "@/components/admin/CollectionBlockFields";
 import {
+  GovernanceDiagramFields,
+  ImageDividerFields,
+  ImageFields,
+  MediaTextFields,
+  MethodJourneyFields,
+  RolesEcosystemFields,
+  SplitHeroFields,
+} from "./landing-block-fields";
+import {
+  GovernanceDiagramSection,
+  ImageDividerSection,
+  MediaTextSection,
+  MethodJourneySection,
+  RolesEcosystemSection,
+  SplitHeroSection,
+} from "@/components/landing-blocks/editorial-blocks";
+import { blockProblems, validateBlocks } from "@/lib/landing-block-validation";
+import {
   landingPagesApi,
   type LandingPageBlock,
   type LandingPageDto,
@@ -251,6 +269,75 @@ const BLOCK_TEMPLATES: Record<LandingPageBlock["type"], () => LandingPageBlock> 
       layout: "cards",
       items: [],
     }),
+    splitHero: () => ({
+      type: "splitHero",
+      eyebrow: "",
+      title: "Headline",
+      subtitle: "",
+      buttons: [{ label: "Talk to us", href: "/contact", variant: "primary" }],
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+    }),
+    mediaText: () => ({
+      type: "mediaText",
+      eyebrow: "",
+      heading: "Section heading",
+      bodyHtml: "",
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+      imageSide: "right",
+      theme: "light",
+      buttons: [],
+    }),
+    governanceDiagram: () => ({
+      type: "governanceDiagram",
+      eyebrow: "",
+      heading: "Governance",
+      intro: "",
+      inputs: ["Input one", "Input two"],
+      steps: [
+        { title: "Step one", description: "" },
+        { title: "Step two", description: "" },
+        { title: "Step three", description: "" },
+        { title: "Step four", description: "" },
+      ],
+      feedbackLabel: "Review informs the next cycle",
+      guardrailsLabel: "Applies throughout",
+      guardrails: ["Guardrail"],
+      caption: "Caption",
+    }),
+    rolesEcosystem: () => ({
+      type: "rolesEcosystem",
+      eyebrow: "",
+      heading: "Roles",
+      intro: "",
+      centerLabel: "Centre",
+      centerDescription: "",
+      roles: [
+        { title: "Role one", description: "" },
+        { title: "Role two", description: "" },
+        { title: "Role three", description: "" },
+      ],
+      caption: "Caption",
+    }),
+    methodJourney: () => ({
+      type: "methodJourney",
+      eyebrow: "North Star Method™",
+      heading: "Journey",
+      intro: "",
+      steps: [
+        { code: "01", title: "Assess", description: "" },
+        { code: "02", title: "Define", description: "" },
+        { code: "03", title: "Deliver", description: "" },
+        { code: "04", title: "Outcomes", description: "" },
+      ],
+      throughline: "",
+      theme: "dark",
+    }),
+    imageDivider: () => ({
+      type: "imageDivider",
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+      height: "md",
+      caption: "",
+    }),
   };
 
 // Starter layout for a topic collection page: header with image, intro
@@ -296,7 +383,43 @@ const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
   image: "Image",
   faq: "FAQ",
   collection: "Topic collection",
+  splitHero: "Split hero (photo)",
+  mediaText: "Media + text",
+  governanceDiagram: "Governance diagram",
+  rolesEcosystem: "Roles ecosystem",
+  methodJourney: "Method journey",
+  imageDivider: "Image divider",
 };
+
+// Block types with a live in-editor preview (the editorial blocks render the
+// exact public component so editors can check layout before saving).
+const PREVIEWABLE = new Set<LandingPageBlock["type"]>([
+  "splitHero",
+  "mediaText",
+  "governanceDiagram",
+  "rolesEcosystem",
+  "methodJourney",
+  "imageDivider",
+]);
+
+function BlockPreview({ block }: { block: LandingPageBlock }) {
+  switch (block.type) {
+    case "splitHero":
+      return <SplitHeroSection {...block} />;
+    case "mediaText":
+      return <MediaTextSection {...block} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramSection {...block} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemSection {...block} />;
+    case "methodJourney":
+      return <MethodJourneySection {...block} />;
+    case "imageDivider":
+      return <ImageDividerSection {...block} />;
+    default:
+      return null;
+  }
+}
 
 export default function LandingPageEdit({ id }: Props) {
   const isNew = !id;
@@ -378,6 +501,15 @@ export default function LandingPageEdit({ id }: Props) {
     if (!canWrite) return;
     if (!draft.title.trim()) {
       toast({ title: "Title is required", variant: "destructive" });
+      return;
+    }
+    const blockErrors = validateBlocks(draft.blocks, BLOCK_LABELS);
+    if (blockErrors.length > 0) {
+      toast({
+        title: "Fix these blocks before saving",
+        description: blockErrors.slice(0, 4).join(" · "),
+        variant: "destructive",
+      });
       return;
     }
     if (isNew) createMut.mutate();
@@ -1089,6 +1221,8 @@ function BlockEditor({
   onRemove,
   onMove,
 }: BlockEditorProps) {
+  const [showPreview, setShowPreview] = useState(false);
+  const problems = blockProblems(block);
   return (
     <div
       className="rounded-lg border border-border bg-card/50 p-4 space-y-3"
@@ -1102,6 +1236,18 @@ function BlockEditor({
           <span className="text-sm font-medium">{BLOCK_LABELS[block.type]}</span>
         </div>
         <div className="flex items-center gap-1">
+          {PREVIEWABLE.has(block.type) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowPreview((v) => !v)}
+              aria-pressed={showPreview}
+              data-testid={`button-preview-block-${index}`}
+            >
+              {showPreview ? "Hide preview" : "Preview"}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -1134,7 +1280,19 @@ function BlockEditor({
           </Button>
         </div>
       </div>
+      {problems.length > 0 && (
+        <p role="status" className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          Needs attention: {problems.join("; ")}
+        </p>
+      )}
       <BlockFields block={block} disabled={disabled} onChange={onChange} />
+      {showPreview && PREVIEWABLE.has(block.type) && (
+        <div className="overflow-hidden rounded-lg border border-border" data-testid={`block-preview-${index}`}>
+          <div className="pointer-events-none origin-top-left">
+            <BlockPreview block={block} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1357,6 +1515,18 @@ function BlockFields({
       return (
         <CollectionBlockFields block={block} disabled={disabled} onChange={onChange} />
       );
+    case "splitHero":
+      return <SplitHeroFields block={block} disabled={disabled} onChange={onChange} />;
+    case "mediaText":
+      return <MediaTextFields block={block} disabled={disabled} onChange={onChange} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramFields block={block} disabled={disabled} onChange={onChange} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemFields block={block} disabled={disabled} onChange={onChange} />;
+    case "methodJourney":
+      return <MethodJourneyFields block={block} disabled={disabled} onChange={onChange} />;
+    case "imageDivider":
+      return <ImageDividerFields block={block} disabled={disabled} onChange={onChange} />;
   }
 }
 
@@ -1554,6 +1724,29 @@ function CtaFields({
           disabled={disabled}
         />
       </FormField>
+      <div className="flex items-center justify-between rounded border border-border bg-background p-3">
+        <span className="text-sm">Quiet background photo (dark scrim, decorative)</span>
+        <Switch
+          checked={Boolean(block.backgroundImage)}
+          onCheckedChange={(on) =>
+            onChange({
+              ...block,
+              backgroundImage: on ? { url: "", alt: "", focalX: 50, focalY: 50 } : null,
+            })
+          }
+          disabled={disabled}
+          aria-label="Use a background photo"
+        />
+      </div>
+      {block.backgroundImage && (
+        <ImageFields
+          label="Background photo"
+          image={block.backgroundImage}
+          disabled={disabled}
+          altHint="Decorative: rendered with empty alt regardless."
+          onChange={(backgroundImage) => onChange({ ...block, backgroundImage })}
+        />
+      )}
       <div className="space-y-2">
         {block.buttons.map((b, i) => (
           <div
