@@ -58,6 +58,7 @@ export type HeroBlock = {
   title: string;
   subtitle?: string | null;
   theme?: "nebula" | "light" | null;
+  imageUrl?: string | null;
 };
 
 export type RichTextBlock = {
@@ -103,13 +104,88 @@ export type FaqBlock = {
   items: { q: string; a: string }[];
 };
 
+export type CollectionItemKind =
+  | "post"
+  | "white_paper"
+  | "polaris_episode"
+  | "video"
+  | "case_study"
+  | "application"
+  | "model"
+  | "collateral"
+  | "external";
+export type LinkedCollectionItemKind = Exclude<CollectionItemKind, "external">;
+
+export type CollectionLayout = "list" | "gallery" | "cards";
+
+export type CollectionItem = {
+  kind: CollectionItemKind;
+  refId?: string | null;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  url?: string | null;
+  label?: string | null;
+};
+
+// Resolved, display-ready item. The public endpoint returns only visible
+// items (no visible/missing/status); the admin resolver returns all.
+export type ResolvedCollectionItem = {
+  kind: CollectionItemKind;
+  refId?: string | null;
+  title: string;
+  description: string;
+  imageUrl: string;
+  url: string;
+  external: boolean;
+  typeLabel: string;
+  visible?: boolean;
+  missing?: boolean;
+  status?: string;
+};
+
+export type CollectionBlock = {
+  type: "collection";
+  key: string;
+  heading?: string | null;
+  intro?: string | null;
+  layout: CollectionLayout;
+  items: CollectionItem[];
+  // Present on the public payload only.
+  resolvedItems?: ResolvedCollectionItem[];
+};
+
 export type LandingPageBlock =
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
   | CtaBlock
   | ImageBlock
-  | FaqBlock;
+  | FaqBlock
+  | CollectionBlock;
+
+export interface CollectionSourceSummary {
+  kind: LinkedCollectionItemKind;
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  url: string;
+  external: boolean;
+  typeLabel: string;
+  visible: boolean;
+  status: string;
+}
+
+export interface CollectionMembershipRow {
+  pageId: string;
+  pageTitle: string;
+  pageSlug: string;
+  pageStatus: string;
+  sectionKey: string;
+  sectionHeading: string;
+  member: boolean;
+}
 
 // Lifecycle mirrors the shared `artifact_status` enum used by every other
 // CMS type — same draft / scheduled / published / archived states the
@@ -230,6 +306,37 @@ export class LandingPageImportConflictError extends LandingPagesApiError {
     this.existing = existing;
   }
 }
+
+export const topicCollectionsApi = {
+  search: (q: string, kind: LinkedCollectionItemKind | "all" = "all") => {
+    const params = new URLSearchParams({ q, kind });
+    return jsonFetch<{ items: CollectionSourceSummary[] }>(
+      url(`/cms/topic-collections/search?${params.toString()}`),
+    );
+  },
+  resolve: (items: CollectionItem[]) =>
+    jsonFetch<{ items: ResolvedCollectionItem[] }>(url("/cms/topic-collections/resolve"), {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
+  membership: (kind: string, refId: string) => {
+    const params = new URLSearchParams({ kind, refId });
+    return jsonFetch<{ available: boolean; items: CollectionMembershipRow[] }>(
+      url(`/cms/topic-collections/membership?${params.toString()}`),
+    );
+  },
+  setMembership: (body: {
+    kind: string;
+    refId: string;
+    pageId: string;
+    sectionKey: string;
+    member: boolean;
+  }) =>
+    jsonFetch<{ items: CollectionMembershipRow[] }>(url("/cms/topic-collections/membership"), {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+};
 
 export const landingPagesApi = {
   getPublic: (slug: string) =>

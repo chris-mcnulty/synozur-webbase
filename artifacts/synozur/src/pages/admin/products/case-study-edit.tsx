@@ -40,6 +40,7 @@ import {
 } from "@/components/admin/MediaPickerModal";
 import { useToast } from "@/hooks/use-toast";
 import type { MediaItem } from "@workspace/api-client-react";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -861,6 +862,7 @@ export default function CaseStudyEdit({ id }: Props) {
 
         {/* Sidebar */}
         <div className="space-y-6">
+          <TopicCollectionsCard kind="case_study" refId={id} />
 
           {/* Publishing */}
           <Card className="p-5 space-y-4">

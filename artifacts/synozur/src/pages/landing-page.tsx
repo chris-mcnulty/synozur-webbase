@@ -17,6 +17,7 @@ import {
 import { sectionId, isHashOnly } from "@/lib/section-anchor";
 import NotFound from "@/pages/not-found";
 import { EditWedge } from "@/components/edit-wedge";
+import { CollectionSection } from "@/components/landing/CollectionSection";
 
 // Public renderer for DB-backed landing pages. Mounted at the public
 // wildcard route `/:slug` — App.tsx delegates here for any single-segment
@@ -74,7 +75,10 @@ function Cta({ cta }: { cta: LandingPageCTA }) {
 }
 
 function HeroSection(block: Extract<LandingPageBlock, { type: "hero" }>) {
-  const dark = (block.theme ?? "nebula") === "nebula";
+  // A header image always renders with the dark treatment so the overlay
+  // keeps the headline readable whatever the photo looks like.
+  const image = block.imageUrl?.trim() || "";
+  const dark = Boolean(image) || (block.theme ?? "nebula") === "nebula";
   return (
     <section
       className={
@@ -82,8 +86,20 @@ function HeroSection(block: Extract<LandingPageBlock, { type: "hero" }>) {
           ? "relative overflow-hidden bg-[#0B0B1A] py-24 md:py-32"
           : "relative overflow-hidden bg-background py-24 md:py-32"
       }
+      data-testid="landing-hero"
     >
-      {dark && <div className="absolute inset-0 nebula-gradient opacity-25" />}
+      {image && (
+        <>
+          <img
+            src={image}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+            fetchPriority="high"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0B0B1A]/95 via-[#0B0B1A]/80 to-[#0B0B1A]/40" />
+        </>
+      )}
+      {dark && !image && <div className="absolute inset-0 nebula-gradient opacity-25" />}
       <div className="container relative z-10 mx-auto max-w-4xl px-4">
         {block.eyebrow && (
           <p
@@ -333,6 +349,8 @@ function renderBlock(block: LandingPageBlock, index: number) {
       return <ImageSection key={index} {...block} />;
     case "faq":
       return <FaqSection key={index} {...block} />;
+    case "collection":
+      return <CollectionSection key={index} block={block} />;
     default:
       return null;
   }
@@ -364,7 +382,23 @@ function buildJsonLd(page: LandingPageDto, canonicalUrl: string) {
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_ORIGIN },
   };
 
-  if (cardGrid) {
+  // Topic collections: list every visible item across all sections.
+  const collectionItems = page.blocks.flatMap((b) =>
+    b.type === "collection" ? (b.resolvedItems ?? []) : [],
+  );
+  if (collectionItems.length > 0) {
+    webPage["@type"] = "CollectionPage";
+    webPage.mainEntity = {
+      "@type": "ItemList",
+      numberOfItems: collectionItems.length,
+      itemListElement: collectionItems.map((it, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        url: absoluteUrl(it.url),
+        name: it.title,
+      })),
+    };
+  } else if (cardGrid) {
     webPage.mainEntity = {
       "@type": "ItemList",
       numberOfItems: cardGrid.cards.length,

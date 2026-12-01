@@ -307,6 +307,11 @@ async function loadSources(): Promise<SourceRow[]> {
           parts.push(item.q);
           parts.push(item.a);
         }
+      } else if (block.type === "collection") {
+        // Only section copy — the linked items are indexed under their own
+        // sources (and may not be published yet).
+        if (block.heading) parts.push(block.heading);
+        if (block.intro) parts.push(block.intro);
       }
       // "image" blocks have no indexable text — skipped intentionally.
     }

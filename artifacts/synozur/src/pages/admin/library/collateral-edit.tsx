@@ -44,6 +44,7 @@ import {
 } from "@workspace/api-client-react";
 import { editorPathForSource } from "./_collateral-helpers";
 import { collateralNoMetaDesc, insightNoMetaDesc, eventNoMetaDesc } from "./meta-desc-guard";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -784,6 +785,7 @@ export default function CollateralEdit({ id }: Props) {
         </div>
 
         <aside className="space-y-4">
+          <TopicCollectionsCard kind="collateral" refId={id} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-medium">Library card</Label>

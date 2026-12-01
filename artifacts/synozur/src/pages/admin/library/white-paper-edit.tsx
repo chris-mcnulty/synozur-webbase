@@ -44,6 +44,7 @@ import {
   type ServiceWithSolutions,
 } from "@/lib/api";
 import { fileExtensionLabel, formatBytes } from "@/lib/asset-kind";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -761,6 +762,7 @@ export default function WhitePaperEdit({ id }: Props) {
         </div>
 
         <aside className="space-y-4">
+          <TopicCollectionsCard kind="white_paper" refId={id} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-medium">Active</Label>

@@ -14,6 +14,7 @@
  */
 
 import { z } from "zod";
+import { COLLECTION_ITEM_KINDS, COLLECTION_LAYOUTS } from "@workspace/db/schema";
 
 const HeroBlockSchema = z.object({
   type: z.literal("hero"),
@@ -21,6 +22,7 @@ const HeroBlockSchema = z.object({
   title: z.string(),
   subtitle: z.string().nullish(),
   theme: z.enum(["nebula", "light"]).nullish(),
+  imageUrl: z.string().nullish(),
 });
 
 const RichTextBlockSchema = z.object({
@@ -74,6 +76,38 @@ const FaqBlockSchema = z.object({
   items: z.array(FaqItemSchema),
 });
 
+export const CollectionItemSchema = z
+  .object({
+    kind: z.enum(COLLECTION_ITEM_KINDS),
+    refId: z.string().min(1).max(100).nullish(),
+    title: z.string().max(300).nullish(),
+    description: z.string().max(2000).nullish(),
+    imageUrl: z.string().max(2000).nullish(),
+    url: z.string().max(2000).nullish(),
+    label: z.string().max(60).nullish(),
+  })
+  .superRefine((item, ctx) => {
+    if (item.kind === "external") {
+      if (!item.url?.trim()) {
+        ctx.addIssue({ code: "custom", message: "Outside links need a URL", path: ["url"] });
+      }
+      if (!item.title?.trim()) {
+        ctx.addIssue({ code: "custom", message: "Outside links need a title", path: ["title"] });
+      }
+    } else if (!item.refId) {
+      ctx.addIssue({ code: "custom", message: "Library items need a refId", path: ["refId"] });
+    }
+  });
+
+const CollectionBlockSchema = z.object({
+  type: z.literal("collection"),
+  key: z.string().min(1).max(64),
+  heading: z.string().nullish(),
+  intro: z.string().nullish(),
+  layout: z.enum(COLLECTION_LAYOUTS),
+  items: z.array(CollectionItemSchema).max(200),
+});
+
 export const BlockSchema = z.discriminatedUnion("type", [
   HeroBlockSchema,
   RichTextBlockSchema,
@@ -81,6 +115,7 @@ export const BlockSchema = z.discriminatedUnion("type", [
   CtaBlockSchema,
   ImageBlockSchema,
   FaqBlockSchema,
+  CollectionBlockSchema,
 ]);
 
 export type LandingPageBlockInput = z.infer<typeof BlockSchema>;

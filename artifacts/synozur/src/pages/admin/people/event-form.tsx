@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/collapsible";
 import type { MediaItem } from "@workspace/api-client-react";
 import type { EventInput } from "@workspace/api-zod/types";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 const COMMON_TIMEZONES: { label: string; value: string }[] = [
   { label: "UTC", value: "UTC" },
@@ -1150,6 +1151,11 @@ export default function EventForm({ id }: Props) {
         categorySlug={libraryMode === "location" ? "location" : undefined}
         kind="image"
       />
+      {!isNew && (
+        <div className="mt-6 max-w-xl">
+          <TopicCollectionsCard kind="event" refId={id} />
+        </div>
+      )}
       <div className="mt-6">
         <ActivityTab entity="event" entityId={id} />
       </div>

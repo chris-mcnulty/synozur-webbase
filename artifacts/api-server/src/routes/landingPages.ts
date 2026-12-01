@@ -20,6 +20,16 @@ import {
   softDeleteCollateralForLandingPage,
 } from "../lib/syncCollateral";
 import { logger } from "../lib/logger";
+import {
+  resolveBlocksForPublic,
+  resolveItems,
+  searchSources,
+  listMembership,
+  setMembership,
+  normalizeRef,
+  LINKED_KINDS,
+} from "../lib/topicCollections";
+import { CollectionItemSchema } from "./landingPagesSchema";
 
 const router: IRouter = Router();
 
@@ -217,7 +227,96 @@ router.get("/landing-pages/:slug", async (req, res) => {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  res.json(serialize(row));
+  // Topic collections resolve against their sources here so the page only
+  // ever ships publicly visible items (drafts stay hidden until published).
+  const blocks = await resolveBlocksForPublic(landingPageBlocks(row));
+  res.json({ ...serialize(row), blocks });
+});
+
+// ---------------------------------------------------------------------------
+// Topic collections — picker search, admin preview resolution, and the
+// item-side "Include in topic collections" checklist.
+// ---------------------------------------------------------------------------
+
+const SearchQuery = z.object({
+  q: z.string().max(200).optional().default(""),
+  kind: z.enum(["all", ...LINKED_KINDS] as [string, ...string[]]).optional().default("all"),
+});
+
+router.get("/cms/topic-collections/search", ...adminGuard, async (req, res) => {
+  const parsed = SearchQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid query", details: parsed.error.flatten() });
+    return;
+  }
+  const items = await searchSources(
+    parsed.data.q.trim(),
+    parsed.data.kind as (typeof LINKED_KINDS)[number] | "all",
+  );
+  res.json({ items });
+});
+
+const ResolveBody = z.object({ items: z.array(CollectionItemSchema).max(200) });
+
+router.post("/cms/topic-collections/resolve", ...adminGuard, async (req, res) => {
+  const parsed = ResolveBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+    return;
+  }
+  res.json({ items: await resolveItems(parsed.data.items) });
+});
+
+const MembershipQuery = z.object({
+  kind: z.string().min(1).max(40),
+  refId: z.string().min(1).max(100),
+});
+
+router.get("/cms/topic-collections/membership", ...adminGuard, async (req, res) => {
+  const parsed = MembershipQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid query", details: parsed.error.flatten() });
+    return;
+  }
+  const ref = await normalizeRef(parsed.data.kind, parsed.data.refId);
+  if (!ref) {
+    // e.g. an event that isn't in the Library yet — nothing to link.
+    res.json({ available: false, items: [] });
+    return;
+  }
+  res.json({ available: true, items: await listMembership(ref.kind, ref.refId) });
+});
+
+const MembershipBody = MembershipQuery.extend({
+  pageId: z.string().uuid(),
+  sectionKey: z.string().min(1).max(64),
+  member: z.boolean(),
+});
+
+router.put("/cms/topic-collections/membership", ...adminGuard, async (req, res) => {
+  const parsed = MembershipBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const ref = await normalizeRef(d.kind, d.refId);
+  if (!ref) {
+    res.status(400).json({ error: "This item can't be added to a collection yet." });
+    return;
+  }
+  const updated = await setMembership(d.pageId, d.sectionKey, ref.kind, ref.refId, d.member);
+  if (!updated) {
+    res.status(404).json({ error: "Collection section not found" });
+    return;
+  }
+  await audit({
+    actorId: req.authedUser!.id,
+    action: d.member ? "landing_page.collection.add" : "landing_page.collection.remove",
+    entity: "landing_page",
+    entityId: updated.id,
+  });
+  res.json({ items: await listMembership(ref.kind, ref.refId) });
 });
 
 // ---------------------------------------------------------------------------

@@ -137,6 +137,8 @@ export type HeroBlock = {
   title: string;
   subtitle?: string | null;
   theme?: "nebula" | "light" | null;
+  // Optional header image rendered behind the hero copy (topic pages).
+  imageUrl?: string | null;
 };
 
 export type RichTextBlock = {
@@ -182,13 +184,60 @@ export type FaqBlock = {
   items: { q: string; a: string }[];
 };
 
+// Topic collections: a curated, manually ordered set of library items
+// (or outside links) shown as a list, gallery, or cards. Linked items
+// pull title / description / thumbnail from their source record at read
+// time; the optional fields act as per-page overrides. Items whose source
+// isn't publicly visible are hidden on the public page until published.
+export const COLLECTION_ITEM_KINDS = [
+  "post",
+  "white_paper",
+  "polaris_episode",
+  "video",
+  "case_study",
+  "application",
+  "model",
+  // Any other Library row (events, workshops, webinars, trainings, …)
+  // referenced by its collateral id.
+  "collateral",
+  "external",
+] as const;
+export type CollectionItemKind = (typeof COLLECTION_ITEM_KINDS)[number];
+
+export const COLLECTION_LAYOUTS = ["list", "gallery", "cards"] as const;
+export type CollectionLayout = (typeof COLLECTION_LAYOUTS)[number];
+
+export type CollectionItem = {
+  kind: CollectionItemKind;
+  // Source record id (uuid, or collateral id). Null for external links.
+  refId?: string | null;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  // Required for external links; ignored for linked library items.
+  url?: string | null;
+  // Short label shown on the item, e.g. "White paper". Optional override.
+  label?: string | null;
+};
+
+export type CollectionBlock = {
+  type: "collection";
+  // Stable id so item editors can add themselves to a specific section.
+  key: string;
+  heading?: string | null;
+  intro?: string | null;
+  layout: CollectionLayout;
+  items: CollectionItem[];
+};
+
 export type LandingPageBlock =
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
   | CtaBlock
   | ImageBlock
-  | FaqBlock;
+  | FaqBlock
+  | CollectionBlock;
 
 export const LANDING_PAGE_BLOCK_TYPES = [
   "hero",
@@ -197,6 +246,7 @@ export const LANDING_PAGE_BLOCK_TYPES = [
   "cta",
   "image",
   "faq",
+  "collection",
 ] as const;
 export type LandingPageBlockType = (typeof LANDING_PAGE_BLOCK_TYPES)[number];
 

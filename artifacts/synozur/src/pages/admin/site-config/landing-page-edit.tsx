@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api, type ServiceWithSolutions } from "@/lib/api";
+import { CollectionBlockFields } from "@/components/admin/CollectionBlockFields";
 import {
   landingPagesApi,
   type LandingPageBlock,
@@ -242,7 +243,50 @@ const BLOCK_TEMPLATES: Record<LandingPageBlock["type"], () => LandingPageBlock> 
     }),
     image: () => ({ type: "image", url: "", alt: "", caption: "" }),
     faq: () => ({ type: "faq", heading: "", items: [] }),
+    collection: () => ({
+      type: "collection",
+      key: newKey(),
+      heading: "",
+      intro: "",
+      layout: "cards",
+      items: [],
+    }),
   };
+
+// Starter layout for a topic collection page: header with image, intro
+// copy, one curated collection section, and a closing call to action.
+function topicCollectionTemplate(title: string): LandingPageBlock[] {
+  return [
+    {
+      type: "hero",
+      eyebrow: "Topic collection",
+      title: title || "Topic title",
+      subtitle: "One-sentence summary of what this collection covers.",
+      theme: "nebula",
+      imageUrl: "",
+    },
+    {
+      type: "richText",
+      heading: "",
+      bodyHtml: "<p>Introduce the topic and explain why these resources belong together.</p>",
+    },
+    {
+      type: "collection",
+      key: newKey(),
+      heading: "Resources",
+      intro: "",
+      layout: "cards",
+      items: [],
+    },
+    {
+      type: "cta",
+      heading: "Want to talk it through?",
+      body: "",
+      buttons: [{ label: "Talk to us", href: "/contact", variant: "primary" }],
+      theme: "nebula",
+    },
+  ];
+}
 
 const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
   hero: "Hero",
@@ -251,6 +295,7 @@ const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
   cta: "Call to action",
   image: "Image",
   faq: "FAQ",
+  collection: "Topic collection",
 };
 
 export default function LandingPageEdit({ id }: Props) {
@@ -520,9 +565,28 @@ export default function LandingPageEdit({ id }: Props) {
             </CardHeader>
             <CardContent className="space-y-4">
               {draft.blocks.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  No blocks yet. Add a hero, then build up the page below.
-                </p>
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    No blocks yet. Add a hero, then build up the page below — or
+                    start from the topic collection template.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setDraft((d) => {
+                        const blocks = topicCollectionTemplate(d.title);
+                        return { ...d, blocks, blockKeys: blocks.map(() => newKey()) };
+                      })
+                    }
+                    disabled={!canWrite}
+                    data-testid="button-topic-collection-template"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Use topic collection template
+                  </Button>
+                </div>
               )}
               {draft.blocks.map((block, i) => (
                 <BlockEditor
@@ -1134,6 +1198,48 @@ function BlockFields({
               disabled={disabled}
             />
           </FormField>
+          <FormField
+            label="Header image (optional)"
+            hint="Shown behind the headline with a dark overlay so text stays readable."
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                value={block.imageUrl ?? ""}
+                onChange={(e) => onChange({ ...block, imageUrl: e.target.value })}
+                placeholder="https://…"
+                disabled={disabled}
+                className="flex-1 font-mono text-xs"
+                data-testid="input-hero-header-image"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImagePickerOpen(true)}
+                disabled={disabled}
+              >
+                <ImageIcon className="h-4 w-4 mr-1.5" />
+                {block.imageUrl ? "Change" : "Pick image"}
+              </Button>
+            </div>
+            {block.imageUrl && (
+              <img
+                src={mediaUrl(block.imageUrl)}
+                alt=""
+                className="mt-1 h-28 w-full object-cover rounded border border-border"
+              />
+            )}
+          </FormField>
+          <MediaPickerModal
+            open={imagePickerOpen}
+            onClose={() => setImagePickerOpen(false)}
+            onSelect={(item: MediaItem) => {
+              onChange({ ...block, imageUrl: mediaUrl(item) });
+              setImagePickerOpen(false);
+            }}
+            title="Pick header image"
+            kind="image"
+          />
         </div>
       );
 
@@ -1246,6 +1352,11 @@ function BlockFields({
 
     case "faq":
       return <FaqFields block={block} disabled={disabled} onChange={onChange} />;
+
+    case "collection":
+      return (
+        <CollectionBlockFields block={block} disabled={disabled} onChange={onChange} />
+      );
   }
 }
 
