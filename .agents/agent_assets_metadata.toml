@@ -281,45 +281,53 @@ id = "9geBfNj3OBCTpdLhPec3Q"
 uri = "file://backlog.md"
 type = "text"
 title = "Synozur Alliance — Product Backlog"
+logical_id = "b014ae48-f2e1-47ee-b52c-2814540899f1"
 
 [[outputs]]
 id = "XzvY9YX7l3yDsmDDx5PIv"
 uri = "file://research/entra-multitenant-auth-architecture.md"
 type = "text"
 title = "Entra Multi-Tenant Auth Architecture — Research Brief"
+logical_id = "8b347709-9860-444e-9457-b3f7bd9f9022"
 
 [[outputs]]
 id = "QeFyR0xzJADNBf24Yp90N"
 uri = "file://artifacts/synozur/public/opengraph.jpg"
 type = "image"
 title = "opengraph.jpg (OG card, 1200×630)"
+logical_id = "e6e62c36-9317-4962-aec1-50cdf041d58f"
 
 [[outputs]]
 id = "W_ysknvgcRZl3TRxzOuPa"
 uri = "file://artifacts/synozur/public/logo-square.png"
 type = "image"
 title = "logo-square.png (300×300)"
+logical_id = "a7b58cec-d151-4fbc-9623-b1431fbe93d9"
 
 [[outputs]]
 id = "xUNFmv0t30FpWVYEhA0Hf"
 uri = "file://artifacts/synozur/public/logo-horizontal.png"
 type = "image"
 title = "logo-horizontal.png"
+logical_id = "9b789086-2677-46f8-acba-40298ac86951"
 
 [[outputs]]
 id = "x0lB-beSUAzMIDQsJzSDO"
 uri = "file://attached_assets/wix_traffic_preprocessed.csv"
 type = "table"
 title = "wix_traffic_preprocessed.csv — ready to import"
+logical_id = "ebb8b02b-583b-487b-b70b-d81a947b182d"
 
 [[outputs]]
 id = "WlLpzftX5PCsZh34yvqEk"
 uri = "file://synozur-content-audit.txt"
 type = "text"
 title = "Synozur Site Content Audit — 2026-06-17"
+logical_id = "360212a8-076a-42d2-ac48-f19bc2b13d35"
 
 [[outputs]]
 id = "CZBSbFXdm0rc7igDPKMIe"
 uri = "file://synozur-content-audit.md"
 type = "text"
 title = "Synozur Site Content Audit — 2026-06-17"
+logical_id = "b5d195b8-e964-46cc-b716-a5008e634334"
