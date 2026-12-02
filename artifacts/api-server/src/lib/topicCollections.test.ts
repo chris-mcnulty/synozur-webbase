@@ -15,6 +15,8 @@ import assert from "node:assert/strict";
 import { documentTypeLabel, resolveItem, type SourceSummary } from "./topicCollections";
 import { BlockSchema, CollectionItemSchema, formatLandingPageValidationError } from "../routes/landingPagesSchema";
 import { z } from "zod";
+import { landingPageBlockText, renderLandingPageBlocksHtml } from "./landingPageContent";
+import type { CollectionBlock } from "@workspace/db";
 
 const ID = "a201a894-38b9-416c-b09b-200a132b9cbd";
 
@@ -160,4 +162,71 @@ test("schema: collection block validates layout and items", () => {
 test("schema: hero accepts an optional header image", () => {
   const r = BlockSchema.safeParse({ type: "hero", title: "T", imageUrl: "/api/storage/x.jpg" });
   assert.equal(r.success, true);
+});
+
+const collection: CollectionBlock = {
+  type: "collection", key: "insights", layout: "cards", items: [],
+};
+
+test("schema: Insights accepts posts only, while library and legacy blocks accept all kinds", () => {
+  for (const variant of [undefined, "library", "insights"] as const) {
+    for (const item of [
+      { kind: "post", refId: ID },
+      { kind: "white_paper", refId: ID },
+      { kind: "external", title: "Outside", url: "https://example.com" },
+    ]) {
+      const result = BlockSchema.safeParse({ ...collection, variant, items: [item] });
+      assert.equal(result.success, variant !== "insights" || item.kind === "post");
+      if (!result.success) assert.deepEqual(result.error.issues[0].path, ["items", 0, "kind"]);
+    }
+  }
+  assert.equal(BlockSchema.safeParse({ ...collection, variant: "latest" }).success, false);
+});
+
+test("schema: view-all settings round trip for both variants and old payloads remain unchanged", () => {
+  assert.deepEqual(BlockSchema.parse(collection), collection);
+  for (const variant of ["library", "insights"] as const) {
+    for (const url of [undefined, null, "", "/insights", "/library?kind=insight", "https://example.com/blog"]) {
+      const input = { ...collection, variant, viewAll: { enabled: true, label: "Browse articles", url } };
+      assert.deepEqual(BlockSchema.parse(input), input);
+    }
+    assert.equal(BlockSchema.safeParse({ ...collection, variant, viewAll: { enabled: false } }).success, true);
+  }
+  for (const viewAll of [
+    { enabled: "true" }, { enabled: true, label: "x".repeat(121) },
+    ...["javascript:alert(1)", "data:text/html,hi", "//outside.test", "/\\outside.test", "https://", "https://a.test/\nx", "relative-path"]
+      .map((url) => ({ enabled: true, url })),
+    { enabled: true, url: "/".repeat(2001) },
+  ]) assert.equal(BlockSchema.safeParse({ ...collection, viewAll }).success, false);
+});
+
+test("Insights posts retain the shared visibility and override rules", () => {
+  for (const visible of [true, false]) {
+    const source: SourceSummary = {
+      ...src().values().next().value!, kind: "post", url: "/insights/example",
+      typeLabel: "Insight", visible, status: visible ? "published" : "draft",
+    };
+    const result = resolveItem({ kind: "post", refId: ID, title: "Hand-picked" }, new Map([[`post:${ID}`, source]]));
+    assert.equal(result.visible, visible);
+    assert.equal(result.title, "Hand-picked");
+    assert.equal(result.url, "/insights/example");
+  }
+});
+
+test("crawler HTML includes enabled view-all links in every layout, including empty sections", () => {
+  for (const layout of ["cards", "gallery", "list"] as const) {
+    const block: CollectionBlock = { ...collection, layout, variant: "insights", viewAll: { enabled: true } };
+    const html = renderLandingPageBlocksHtml([block], "https://example.com", "Landing");
+    assert.match(html, /<a href="https:\/\/example.com\/insights">View all Insights<\/a>/);
+    assert.deepEqual(landingPageBlockText(block), ["View all Insights"]);
+    const custom = renderLandingPageBlocksHtml([{
+      ...block, variant: "library", viewAll: { enabled: true, label: "More & better", url: "https://other.test/?a=1&b=2" },
+    }], "https://example.com", "Landing");
+    assert.match(custom, /href="https:\/\/other.test\/\?a=1&amp;b=2">More &amp; better<\/a>/);
+  }
+  for (const viewAll of [undefined, null, { enabled: false, label: "Hidden link", url: "/insights" }]) {
+    const html = renderLandingPageBlocksHtml([{ ...collection, heading: "Resources", viewAll }], "https://example.com", "Landing");
+    assert.match(html, /<section><h2>Resources<\/h2><\/section>/);
+    assert.doesNotMatch(html, /<a /);
+  }
 });

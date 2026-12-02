@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -75,6 +76,7 @@ export function CollectionBlockFields({
   disabled: boolean;
   onChange: (next: CollectionBlock) => void;
 }) {
+  const insightsOnly = block.variant === "insights";
   const [pickerOpen, setPickerOpen] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [imagePickerFor, setImagePickerFor] = useState<number | null>(null);
@@ -117,7 +119,7 @@ export function CollectionBlockFields({
           <Input
             value={block.heading ?? ""}
             onChange={(e) => onChange({ ...block, heading: e.target.value })}
-            placeholder="e.g. White papers"
+            placeholder={insightsOnly ? "e.g. Insights" : "e.g. White papers"}
             disabled={disabled}
             data-testid="input-collection-heading"
           />
@@ -167,7 +169,7 @@ export function CollectionBlockFields({
         </div>
         {block.items.length === 0 && (
           <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-            No items yet. Add from the library or link to outside content.
+            {insightsOnly ? "No posts yet. Add hand-picked Insights posts." : "No items yet. Add from the library or link to outside content."}
           </p>
         )}
         <ul className="space-y-2">
@@ -310,9 +312,9 @@ export function CollectionBlockFields({
         </ul>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)} disabled={disabled} data-testid="button-collection-add-library">
-            <Plus className="mr-1 h-3 w-3" /> Add from library
+            <Plus className="mr-1 h-3 w-3" /> {insightsOnly ? "Add Insights posts" : "Add from library"}
           </Button>
-          <Button
+          {!insightsOnly && <Button
             type="button"
             variant="outline"
             size="sm"
@@ -324,12 +326,58 @@ export function CollectionBlockFields({
             data-testid="button-collection-add-external"
           >
             <ExternalLink className="mr-1 h-3 w-3" /> Add outside link
-          </Button>
+          </Button>}
         </div>
+      </div>
+
+      <div className="space-y-3 rounded-md border border-border p-3">
+        <Label className="flex items-center gap-2">
+          <Switch
+            checked={block.viewAll?.enabled ?? false}
+            onCheckedChange={(enabled) => onChange({
+              ...block,
+              viewAll: {
+                label: insightsOnly ? "View all Insights" : "View all",
+                url: insightsOnly ? "/insights" : "/library",
+                ...block.viewAll,
+                enabled,
+              },
+            })}
+            disabled={disabled}
+            data-testid="switch-collection-view-all"
+          />
+          {insightsOnly ? "Show link to all Insights" : "Show view all link"}
+        </Label>
+        {block.viewAll?.enabled && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Label className="space-y-1">
+              <span>Link label</span>
+              <Input
+                value={block.viewAll.label ?? ""}
+                placeholder={insightsOnly ? "View all Insights" : "View all"}
+                onChange={(e) => onChange({ ...block, viewAll: { ...block.viewAll!, label: e.target.value } })}
+                disabled={disabled}
+                maxLength={120}
+                data-testid="input-collection-view-all-label"
+              />
+            </Label>
+            <Label className="space-y-1">
+              <span>Custom URL (optional)</span>
+              <Input
+                value={block.viewAll.url ?? ""}
+                placeholder={insightsOnly ? "/insights" : "/library"}
+                onChange={(e) => onChange({ ...block, viewAll: { ...block.viewAll!, url: e.target.value } })}
+                disabled={disabled}
+                data-testid="input-collection-view-all-url"
+              />
+            </Label>
+          </div>
+        )}
       </div>
 
       <LibraryPickerDialog
         open={pickerOpen}
+        insightsOnly={insightsOnly}
         onClose={() => setPickerOpen(false)}
         isSelected={(kind, id) => block.items.some((it) => sameRef(it, kind, id))}
         onToggle={(kind, id) => {
@@ -356,11 +404,13 @@ export function CollectionBlockFields({
 
 function LibraryPickerDialog({
   open,
+  insightsOnly,
   onClose,
   isSelected,
   onToggle,
 }: {
   open: boolean;
+  insightsOnly: boolean;
   onClose: () => void;
   isSelected: (kind: LinkedCollectionItemKind, id: string) => boolean;
   onToggle: (kind: LinkedCollectionItemKind, id: string) => void;
@@ -373,9 +423,10 @@ function LibraryPickerDialog({
     return () => clearTimeout(t);
   }, [q]);
 
+  const searchKind = insightsOnly ? "post" : kind;
   const searchQ = useQuery({
-    queryKey: ["topic-collection-search", debounced, kind],
-    queryFn: () => topicCollectionsApi.search(debounced, kind),
+    queryKey: ["topic-collection-search", debounced, searchKind],
+    queryFn: () => topicCollectionsApi.search(debounced, searchKind),
     enabled: open,
   });
 
@@ -383,7 +434,7 @@ function LibraryPickerDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add from library</DialogTitle>
+          <DialogTitle>{insightsOnly ? "Add Insights posts" : "Add from library"}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
@@ -397,7 +448,7 @@ function LibraryPickerDialog({
               data-testid="input-collection-search"
             />
           </div>
-          <Select value={kind} onValueChange={(v) => setKind(v as LinkedCollectionItemKind | "all")}>
+          {!insightsOnly && <Select value={kind} onValueChange={(v) => setKind(v as LinkedCollectionItemKind | "all")}>
             <SelectTrigger className="sm:w-64" data-testid="select-collection-kind">
               <SelectValue />
             </SelectTrigger>
@@ -408,7 +459,7 @@ function LibraryPickerDialog({
                 </SelectItem>
               ))}
             </SelectContent>
-          </Select>
+          </Select>}
         </div>
         <div className="max-h-[55vh] space-y-1 overflow-y-auto pr-1">
           {searchQ.isLoading && <p className="p-4 text-sm text-muted-foreground">Searching…</p>}

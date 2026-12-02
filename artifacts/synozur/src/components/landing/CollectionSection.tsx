@@ -173,7 +173,10 @@ function ListLayout({ items }: { items: ResolvedCollectionItem[] }) {
 
 export function CollectionSection({ block }: { block: CollectionBlock }) {
   const items = block.resolvedItems ?? [];
-  if (items.length === 0 && !block.heading) return null;
+  const viewAllUrl = block.viewAll?.url?.trim() || (block.variant === "insights" ? "/insights" : "/library");
+  const viewAllLabel = block.viewAll?.label?.trim() || (block.variant === "insights" ? "View all Insights" : "View all");
+  const external = /^https?:\/\//i.test(viewAllUrl);
+  if (items.length === 0 && !block.heading && !block.viewAll?.enabled) return null;
   return (
     <section
       id={sectionId(block.heading ?? block.key)}
@@ -197,6 +200,17 @@ export function CollectionSection({ block }: { block: CollectionBlock }) {
           <GalleryLayout items={items} />
         ) : (
           <CardsLayout items={items} />
+        )}
+        {block.viewAll?.enabled && (
+          <div className="mt-8">
+            <ItemLink
+              item={{ kind: "external", title: viewAllLabel, description: "", imageUrl: "", url: viewAllUrl, external, typeLabel: "" }}
+              className="group inline-flex items-center gap-2 rounded-full border border-primary px-6 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 dark:text-violet-300"
+            >
+              {viewAllLabel}
+              <Arrow external={external} />
+            </ItemLink>
+          </div>
         )}
       </div>
     </section>

@@ -93,7 +93,9 @@ export function landingPageBlockText(block: LandingPageBlock): string[] {
     case "collection":
       // Only section copy: linked items are indexed under their own sources
       // and may not be published yet.
-      return opt(block.heading, block.intro);
+      return opt(block.heading, block.intro, block.viewAll?.enabled
+        ? block.viewAll.label?.trim() || (block.variant === "insights" ? "View all Insights" : "View all")
+        : null);
     default: {
       const unknownBlock: never = block;
       void unknownBlock;
@@ -202,11 +204,16 @@ export function renderLandingPageBlocksHtml(
             .join("")}</ul><figcaption>${esc(block.caption)}</figcaption></figure></section>`,
         );
         break;
-      case "collection":
+      case "collection": {
         // Section copy only; linked items may be unpublished and are rendered
         // on their own pages.
-        if (block.heading || block.intro) out.push(`<section>${h2(block.heading)}${p(block.intro)}</section>`);
+        const viewAll = block.viewAll?.enabled ? buttons([{
+          label: block.viewAll.label?.trim() || (block.variant === "insights" ? "View all Insights" : "View all"),
+          href: block.viewAll.url?.trim() || (block.variant === "insights" ? "/insights" : "/library"),
+        }], origin) : "";
+        if (block.heading || block.intro || viewAll) out.push(`<section>${h2(block.heading)}${p(block.intro)}${viewAll}</section>`);
         break;
+      }
       case "methodJourney":
         out.push(
           `<section>${p(block.eyebrow)}${h2(block.heading)}${p(block.intro)}<ol>${block.steps

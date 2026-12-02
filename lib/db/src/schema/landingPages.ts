@@ -292,6 +292,8 @@ export type CollectionItem = {
 
 export type CollectionBlock = {
   type: "collection";
+  variant?: "library" | "insights";
+  viewAll?: { enabled: boolean; label?: string | null; url?: string | null } | null;
   // Stable id so item editors can add themselves to a specific section.
   key: string;
   heading?: string | null;

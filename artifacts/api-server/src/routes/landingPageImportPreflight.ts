@@ -16,13 +16,13 @@
 
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { BlockSchema } from "./landingPagesSchema";
+import { StructuralBlockSchema } from "./landingPagesSchema";
 
 export const NEEDS_NEWER_RELEASE_CODE = "NEEDS_NEWER_RELEASE" as const;
 
 /** Block types this code release knows how to validate and render. */
 export const KNOWN_BLOCK_TYPES: ReadonlySet<string> = new Set(
-  BlockSchema.options.map((opt) => opt.shape.type.value),
+  StructuralBlockSchema.options.map((opt) => opt.shape.type.value),
 );
 
 /** URL prefix for photos bundled with the public site's code release. */

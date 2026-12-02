@@ -220,6 +220,8 @@ export type ResolvedCollectionItem = {
 
 export type CollectionBlock = {
   type: "collection";
+  variant?: "library" | "insights";
+  viewAll?: { enabled: boolean; label?: string | null; url?: string | null } | null;
   key: string;
   heading?: string | null;
   intro?: string | null;

@@ -587,10 +587,19 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
     else updateMut.mutate();
   };
 
-  const addBlock = (type: LandingPageBlock["type"]) =>
+  const addBlock = (type: LandingPageBlock["type"], variant?: "insights") =>
     setDraft((d) => ({
       ...d,
-      blocks: [...d.blocks, BLOCK_TEMPLATES[type]()],
+      blocks: [...d.blocks, variant === "insights" ? {
+        type: "collection" as const,
+        key: newKey(),
+        variant,
+        heading: "Insights",
+        intro: "",
+        layout: "cards" as const,
+        items: [],
+        viewAll: { enabled: false, label: "View all Insights", url: "/insights" },
+      } : BLOCK_TEMPLATES[type]()],
       blockKeys: [...d.blockKeys, newKey()],
     }));
 
@@ -808,6 +817,16 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
                   >
                     <Plus className="h-3 w-3 mr-1" />
                     Add topic collection section
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => addBlock("collection", "insights")}
+                    disabled={!canWrite}
+                    data-testid="button-add-block-insights"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Add Insights collection
                   </Button>
                   <Button
                     type="button"
@@ -1325,7 +1344,7 @@ function BlockEditor({
           <span className="text-xs font-mono uppercase tracking-wide text-muted-foreground">
             #{index + 1}
           </span>
-          <span className="text-sm font-medium">{BLOCK_LABELS[block.type]}</span>
+          <span className="text-sm font-medium">{block.type === "collection" && block.variant === "insights" ? "Insights collection" : BLOCK_LABELS[block.type]}</span>
         </div>
         <div className="flex items-center gap-1">
           {PREVIEWABLE.has(block.type) && (

@@ -498,6 +498,7 @@ export async function resolveBlocksForPublic(
   return blocks.map((b) => {
     if (b.type !== "collection") return b;
     const resolvedItems = b.items
+      .filter((it) => b.variant !== "insights" || it.kind === "post")
       .map((it) => resolveItem(it, sources))
       .filter((r) => r.visible)
       .map(({ visible: _v, missing: _m, status: _s, refId: _r, ...rest }) => rest);
@@ -561,6 +562,7 @@ export async function listMembership(kind: LinkedKind, refId: string): Promise<M
   for (const page of pages) {
     for (const block of landingPageBlocks(page)) {
       if (block.type !== "collection") continue;
+      if (block.variant === "insights" && kind !== "post") continue;
       out.push({
         pageId: page.id,
         pageTitle: page.title,
@@ -593,6 +595,7 @@ export async function setMembership(
   let found = false;
   const next = blocks.map((b) => {
     if (b.type !== "collection" || b.key !== sectionKey) return b;
+    if (b.variant === "insights" && kind !== "post") return b;
     found = true;
     const has = b.items.some((it) => it.kind === kind && it.refId === refId);
     if (member && !has) return { ...b, items: [...b.items, { kind, refId }] };

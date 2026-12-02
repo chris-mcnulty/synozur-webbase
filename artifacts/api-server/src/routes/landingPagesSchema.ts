@@ -197,6 +197,21 @@ export const CollectionItemSchema = z
 
 const CollectionBlockSchema = z.object({
   type: z.literal("collection"),
+  variant: z.enum(["library", "insights"]).optional(),
+  viewAll: z.object({
+    enabled: z.boolean(),
+    label: z.string().max(120).nullish(),
+    url: z.string().trim().max(2000).refine(
+      (url) => {
+        if (!url) return true;
+        if (/[\\\s\u0000-\u001f]/.test(url)) return false;
+        if (/^\/(?!\/)/.test(url)) return true;
+        if (!/^https?:\/\//i.test(url)) return false;
+        try { return Boolean(new URL(url).hostname); } catch { return false; }
+      },
+      "Use a site path starting with / or an http(s) URL",
+    ).nullish(),
+  }).nullish(),
   key: z.string().min(1).max(64),
   heading: z.string().nullish(),
   intro: z.string().nullish(),
@@ -223,7 +238,7 @@ export function formatLandingPageValidationError(error: z.ZodError): string {
   return `Invalid page — ${messages.join("; ")}${error.issues.length > 5 ? "; more fields need attention" : ""}`;
 }
 
-export const BlockSchema = z.discriminatedUnion("type", [
+export const StructuralBlockSchema = z.discriminatedUnion("type", [
   HeroBlockSchema,
   RichTextBlockSchema,
   CardGridBlockSchema,
@@ -238,5 +253,19 @@ export const BlockSchema = z.discriminatedUnion("type", [
   MethodJourneyBlockSchema,
   ImageDividerBlockSchema,
 ]);
+
+// Zod 3 discriminated unions need plain objects; cross-field rules run
+// after choosing the block type so item errors keep their exact paths.
+export const BlockSchema = StructuralBlockSchema.superRefine((block, ctx) => {
+  if (block.type === "collection" && block.variant === "insights") {
+    block.items.forEach((item, index) => {
+      if (item.kind !== "post") ctx.addIssue({
+        code: "custom",
+        message: "Insights collections only accept Insights posts",
+        path: ["items", index, "kind"],
+      });
+    });
+  }
+});
 
 export type LandingPageBlockInput = z.infer<typeof BlockSchema>;

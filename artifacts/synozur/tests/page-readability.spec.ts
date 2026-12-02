@@ -19,7 +19,7 @@ const journeySteps = [
   { title: "Deliver", description: "Put the plan into action with clear ownership." },
 ];
 const collectionItems = (prefix: string) => [
-  { kind: "insight", title: `${prefix} insight`, description: `A ${prefix} article about practical change.`,
+  { kind: "post", title: `${prefix} insight`, description: `A ${prefix} article about practical change.`,
     imageUrl: "", url: "/insights/example", external: false, typeLabel: "Insight" },
   { kind: "external", title: `${prefix} outside reading`, description: "An external perspective.",
     imageUrl: "", url: "https://example.test/outside", external: true, typeLabel: "Article" },
@@ -54,7 +54,8 @@ const EXTRA_BLOCKS = [
   { type: "image", url: "https://images.example.test/figure.png", alt: "Figure", caption: "Image block caption." },
   { type: "faq", heading: "FAQ section", items: [{ q: "FAQ question?", a: "FAQ answer text." }] },
   { type: "collection", key: "cards-fixture", heading: "Card collection section", intro: "Card collection intro.",
-    layout: "cards", items: [], resolvedItems: collectionItems("Card") },
+    variant: "insights", viewAll: { enabled: true, label: "View all Insights", url: "/insights" },
+    layout: "cards", items: [], resolvedItems: collectionItems("Card").filter((item) => !item.external) },
   { type: "collection", key: "list-fixture", heading: "List collection section", intro: "List collection intro.",
     layout: "list", items: [], resolvedItems: collectionItems("List") },
 ];
@@ -195,6 +196,7 @@ for (const mobile of [false, true]) {
           await assertLayout(page, mobile, kind === "landing" ? 3 : 2);
           await expect(prose).toHaveJSProperty("innerHTML", content);
           if (kind === "landing") {
+            await expect(page.getByRole("link", { name: "View all Insights", exact: true })).toHaveAttribute("href", "/insights");
             const cta = page.locator("section").filter({ hasText: "A heading is optional;" });
             await expect(cta.locator("h2")).toHaveCount(0);
             await expect(cta.getByRole("link", { name: "Explore the method" })).toHaveAttribute("href", "/method");
