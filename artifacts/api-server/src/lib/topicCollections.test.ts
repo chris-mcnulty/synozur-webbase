@@ -12,10 +12,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveItem, type SourceSummary } from "./topicCollections";
+import { documentTypeLabel, resolveItem, type SourceSummary } from "./topicCollections";
 import { BlockSchema, CollectionItemSchema } from "../routes/landingPagesSchema";
 
 const ID = "a201a894-38b9-416c-b09b-200a132b9cbd";
+
+test("document labels honor every CMS document type", () => {
+  assert.equal(documentTypeLabel("whitepaper"), "White paper");
+  assert.equal(documentTypeLabel("ebook"), "eBook");
+  assert.equal(documentTypeLabel("guide"), "Guide");
+  assert.equal(documentTypeLabel("report"), "Report");
+});
+
+test("document labels reach collection cards unless an editor overrides them", () => {
+  for (const docType of ["whitepaper", "ebook", "guide", "report"] as const) {
+    const source = src({ typeLabel: documentTypeLabel(docType) });
+    for (const label of [undefined, "", "   "]) {
+      assert.equal(
+        resolveItem({ kind: "white_paper", refId: ID, label }, source).typeLabel,
+        documentTypeLabel(docType),
+      );
+    }
+    assert.equal(
+      resolveItem({ kind: "white_paper", refId: ID, label: "Worksheet" }, source).typeLabel,
+      "Worksheet",
+    );
+  }
+});
 
 function src(overrides: Partial<SourceSummary> = {}): Map<string, SourceSummary> {
   const s: SourceSummary = {

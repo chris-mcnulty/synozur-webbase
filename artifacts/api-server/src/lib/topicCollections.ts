@@ -29,6 +29,17 @@ import { canonicalUrlForCollateral } from "@workspace/api-zod";
 
 export type LinkedKind = Exclude<CollectionItemKind, "external">;
 
+const DOCUMENT_TYPE_LABELS = {
+  whitepaper: "White paper",
+  ebook: "eBook",
+  report: "Report",
+  guide: "Guide",
+} satisfies Record<NonNullable<typeof whitePapersTable.$inferSelect.docType>, string>;
+
+export function documentTypeLabel(docType: typeof whitePapersTable.$inferSelect.docType): string {
+  return docType ? DOCUMENT_TYPE_LABELS[docType] : "White paper";
+}
+
 export interface SourceSummary {
   kind: LinkedKind;
   id: string;
@@ -183,7 +194,7 @@ const loaders: Record<LinkedKind, Loader> = {
       imageUrl: r.image ?? "",
       url: `/white-papers/${r.slug}`,
       external: false,
-      typeLabel: r.docType === "ebook" ? "eBook" : "White paper",
+      typeLabel: documentTypeLabel(r.docType),
       visible: Boolean(r.visible),
       status: String(r.status),
     }));
