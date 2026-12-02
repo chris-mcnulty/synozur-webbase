@@ -36,6 +36,7 @@ export function BlockOutline({
   disabled,
   onMove,
   onEdit,
+  onToggleHidden,
 }: {
   blocks: LandingPageBlock[];
   keys: string[];
@@ -43,6 +44,7 @@ export function BlockOutline({
   disabled: boolean;
   onMove: (from: number, to: number) => void;
   onEdit: (index: number) => void;
+  onToggleHidden: (index: number) => void;
 }) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -89,6 +91,7 @@ export function BlockOutline({
             />
             <span className="w-7 shrink-0 font-mono text-xs text-muted-foreground">#{i + 1}</span>
             <span className="w-40 shrink-0 truncate font-medium">{labelFor(block)}</span>
+            {block.hidden && <span className="text-xs font-medium text-muted-foreground">Hidden</span>}
             <span className="min-w-0 flex-1 truncate text-muted-foreground" title={summary}>
               {summary || "—"}
             </span>
@@ -119,6 +122,19 @@ export function BlockOutline({
               aria-label={`Move section ${i + 1} down`}
             >
               <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7"
+              onClick={() => onToggleHidden(i)}
+              disabled={disabled}
+              aria-label={`${block.hidden ? "Show" : "Hide"} section ${i + 1}`}
+              aria-pressed={Boolean(block.hidden)}
+              data-testid={`outline-visibility-${i}`}
+            >
+              {block.hidden ? "Show" : "Hide"}
             </Button>
             <Button
               type="button"

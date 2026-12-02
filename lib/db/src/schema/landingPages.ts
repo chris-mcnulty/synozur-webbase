@@ -308,7 +308,7 @@ export type CollectionBlock = {
   items: CollectionItem[];
 };
 
-export type LandingPageBlock =
+export type LandingPageBlock = { hidden?: boolean } & (
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
@@ -321,7 +321,7 @@ export type LandingPageBlock =
   | GovernanceDiagramBlock
   | RolesEcosystemBlock
   | MethodJourneyBlock
-  | ImageDividerBlock;
+  | ImageDividerBlock);
 
 export const LANDING_PAGE_BLOCK_TYPES = [
   "hero",

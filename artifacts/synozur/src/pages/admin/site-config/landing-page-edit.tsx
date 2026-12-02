@@ -886,6 +886,7 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
                     disabled={!canWrite}
                     onMove={moveBlockTo}
                     onEdit={openBlockFromOutline}
+                    onToggleHidden={(i) => updateBlock(i, { ...draft.blocks[i]!, hidden: !draft.blocks[i]!.hidden })}
                   />
                 </>
               ) : (
@@ -1482,11 +1483,24 @@ function BlockEditor({
             #{index + 1}
           </span>
           <span className="shrink-0 text-sm font-medium">{blockTypeLabel(block)}</span>
+          {block.hidden && <span className="text-xs font-medium text-muted-foreground">Hidden</span>}
           {collapsed && blockSummary(block) && (
             <span className="min-w-0 truncate text-sm text-muted-foreground">— {blockSummary(block)}</span>
           )}
         </button>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange({ ...block, hidden: !block.hidden })}
+            aria-label={`${block.hidden ? "Show" : "Hide"} section ${index + 1}`}
+            aria-pressed={Boolean(block.hidden)}
+            data-testid={`button-visibility-block-${index}`}
+          >
+            {block.hidden ? "Show" : "Hide"}
+          </Button>
           {!collapsed && PREVIEWABLE.has(block.type) && (
             <Button
               type="button"
@@ -1534,6 +1548,11 @@ function BlockEditor({
       {problems.length > 0 && (
         <p role="status" className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           Needs attention: {problems.join("; ")}
+        </p>
+      )}
+      {block.hidden && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Hidden from the public page after saving. Content and position are preserved; choose Show to restore it.
         </p>
       )}
       {!collapsed && <BlockFields block={block} disabled={disabled} onChange={onChange} />}

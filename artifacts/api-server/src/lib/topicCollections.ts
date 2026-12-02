@@ -492,6 +492,7 @@ export type PublicCollectionBlock = Omit<CollectionBlock, "items"> & {
 export async function resolveBlocksForPublic(
   blocks: LandingPageBlock[],
 ): Promise<(LandingPageBlock | PublicCollectionBlock)[]> {
+  blocks = blocks.filter((block) => !block.hidden);
   const allItems = blocks.flatMap((b) => (b.type === "collection" ? b.items : []));
   if (allItems.length === 0 && !blocks.some((b) => b.type === "collection")) return blocks;
   const sources = await loadSources(allItems);

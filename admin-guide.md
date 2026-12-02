@@ -6,6 +6,15 @@
 
 ---
 
+## Landing-page block visibility
+
+In a landing-page editor, choose **Hide** on a section (also available in
+**Outline & reorder**), then **Save**. The section stays editable in its original
+position with a **Hidden** label, but is excluded from the public page, public
+API response, crawler content and structured data. Choose **Show** and save to
+restore it. This differs from collapsing a section, which only folds its editor
+fields. Export/import preserves visibility; existing blocks remain visible.
+
 ## Board of Advisors: preview, management and release
 
 Go to **Admin → People → Board**. Only signed-in users with an explicit

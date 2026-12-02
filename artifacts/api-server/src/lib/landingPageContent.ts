@@ -47,6 +47,7 @@ const opt = (...values: (string | null | undefined)[]): string[] =>
 
 /** Plain-text fragments for one block, in reading order. */
 export function landingPageBlockText(block: LandingPageBlock): string[] {
+  if (block.hidden) return [];
   switch (block.type) {
     case "hero":
       return opt(block.eyebrow, block.title, block.subtitle);
@@ -139,6 +140,7 @@ export function renderLandingPageBlocksHtml(
   let h1Used = false;
   const out: string[] = [];
   for (const block of blocks) {
+    if (block.hidden) continue;
     switch (block.type) {
       case "hero":
       case "splitHero": {

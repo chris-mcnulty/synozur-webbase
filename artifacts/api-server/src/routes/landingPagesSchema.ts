@@ -258,7 +258,9 @@ export const StructuralBlockSchema = z.discriminatedUnion("type", [
 
 // Zod 3 discriminated unions need plain objects; cross-field rules run
 // after choosing the block type so item errors keep their exact paths.
-export const BlockSchema = StructuralBlockSchema.superRefine((block, ctx) => {
+export const BlockSchema = StructuralBlockSchema.and(
+  z.object({ hidden: z.boolean().optional() }),
+).superRefine((block, ctx) => {
   if (block.type === "collection" && block.variant === "insights") {
     block.items.forEach((item, index) => {
       if (item.kind !== "post") ctx.addIssue({

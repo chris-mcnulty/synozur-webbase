@@ -237,7 +237,7 @@ export type CollectionBlock = {
   resolvedItems?: ResolvedCollectionItem[];
 };
 
-export type LandingPageBlock =
+export type LandingPageBlock = { hidden?: boolean } & (
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
@@ -250,7 +250,7 @@ export type LandingPageBlock =
   | GovernanceDiagramBlock
   | RolesEcosystemBlock
   | MethodJourneyBlock
-  | ImageDividerBlock;
+  | ImageDividerBlock);
 
 export interface CollectionSourceSummary {
   kind: LinkedCollectionItemKind;

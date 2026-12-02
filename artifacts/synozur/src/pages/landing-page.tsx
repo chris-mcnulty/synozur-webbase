@@ -256,6 +256,7 @@ function FaqSection(block: Extract<LandingPageBlock, { type: "faq" }>) {
 }
 
 function renderBlock(block: LandingPageBlock, index: number) {
+  if (block.hidden) return null;
   switch (block.type) {
     case "hero":
       return <HeroSection key={index} {...block} />;
@@ -299,6 +300,7 @@ function absoluteUrl(href: string): string {
 }
 
 function buildJsonLd(page: LandingPageDto, canonicalUrl: string) {
+  page = { ...page, blocks: page.blocks.filter((block) => !block.hidden) };
   const cardGrid = page.blocks.find((b) => b.type === "cardGrid") as
     | Extract<LandingPageBlock, { type: "cardGrid" }>
     | undefined;
