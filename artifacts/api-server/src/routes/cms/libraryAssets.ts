@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
-import { and, count, desc, eq, ilike, isNull, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   assetsTable,
@@ -61,6 +61,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       ilike(mediaTable.altText, like),
       ilike(mediaTable.originalName, like),
       ilike(mediaTable.storageKey, like),
+      sql`exists (select 1 from unnest(${mediaTable.tags}) as t(tag) where t.tag ilike ${like})`,
     );
     if (mediaSearch) mediaConditions.push(mediaSearch);
   }
@@ -148,6 +149,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
     height: number | null;
     altText: string | null;
     originalName: string | null;
+    tags: string[];
     categoryId: string | null;
     categorySlug: string | null;
     categoryLabel: string | null;
@@ -172,6 +174,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       height: null,
       altText: r.altText,
       originalName: r.originalName,
+      tags: [],
       categoryId: cat?.id ?? null,
       categorySlug: cat?.slug ?? r.category ?? null,
       categoryLabel: cat?.label ?? null,
@@ -192,6 +195,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       height: r.height,
       altText: r.altText,
       originalName: r.originalName,
+      tags: r.tags ?? [],
       categoryId: cat?.id ?? null,
       categorySlug: cat?.slug ?? null,
       categoryLabel: cat?.label ?? null,

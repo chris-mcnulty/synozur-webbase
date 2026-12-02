@@ -27,6 +27,8 @@
     "fix:polaris-collateral": "tsx src/scripts/fixPolarisCollateral.ts",
     "backfill:media-categories": "tsx src/scripts/backfillMediaCategories.ts",
     "backfill:post-body-html": "tsx src/scripts/backfillPostBodyHtml.ts",
+    "backfill:media-document-names": "tsx src/scripts/backfillMediaDocumentNames.ts",
+    "test:media-document-names": "node --import tsx --test src/lib/mediaDocumentNames.test.ts",
     "backfill:image-content-types": "tsx src/scripts/backfillImageContentTypes.ts",
     "backfill:event-seo-descriptions": "tsx src/scripts/backfillEventSeoDescriptions.ts",
     "backfill:hubspot-companies-deals": "tsx src/scripts/backfillHubspotCompaniesDeals.ts",
@@ -82,6 +84,7 @@
     "test:sitemap-faq": "node --import tsx --test src/routes/seo.sitemap.test.ts",
     "test:geo-ip": "node --import tsx --test src/lib/geoIp.test.ts",
     "test:booking-share-image": "node --experimental-test-module-mocks --import tsx --test src/routes/bookings.shareImage.test.ts",
+    "test:public-image-cache": "node --import tsx --test src/lib/storage/publicImageCache.test.ts",
     "test:runtime-metrics": "node --import tsx --test src/lib/runtimeMetrics.test.ts",
     "test:topic-collections": "node --import tsx --test src/lib/topicCollections.test.ts"
   },

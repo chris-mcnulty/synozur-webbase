@@ -20,6 +20,8 @@ export interface MediaItem {
    */
   altText: string;
   originalName?: string | null;
+  /** Editor labels used to find the item in the media picker. */
+  tags?: string[];
   categoryId?: string | null;
   uploadedBy?: string | null;
   createdAt: Date;

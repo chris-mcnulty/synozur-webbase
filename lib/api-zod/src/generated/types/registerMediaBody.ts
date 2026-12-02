@@ -21,5 +21,10 @@ export interface RegisterMediaBody {
    */
   altText: string;
   originalName?: string | null;
+  /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
   categoryId?: string | null;
 }

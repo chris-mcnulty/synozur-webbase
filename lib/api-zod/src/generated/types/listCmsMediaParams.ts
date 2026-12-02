@@ -16,6 +16,9 @@ export type ListCmsMediaParams = {
    * @maximum 500
    */
   pageSize?: number;
+  /**
+   * Matches title (alt text), original file name or tag.
+   */
   search?: string;
   categoryId?: string;
   /**

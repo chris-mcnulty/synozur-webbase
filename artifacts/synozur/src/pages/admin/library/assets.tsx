@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ObjectUploader } from "@workspace/object-storage-web";
 import {
@@ -35,6 +35,9 @@ import { AssetCategoriesModal } from "@/components/admin/AssetCategoriesModal";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/asset-kind";
+import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
+import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
+import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
 import {
   useListAssetCategories,
@@ -74,17 +77,7 @@ function absoluteItemUrl(item: LibraryAssetItem): string {
 }
 
 function displayName(item: LibraryAssetItem): string {
-  return (
-    item.originalName ??
-    item.altText ??
-    item.storageKey.split("/").pop() ??
-    "(unnamed)"
-  );
-}
-
-function isPlaceholderAlt(altText: string | null | undefined): boolean {
-  if (!altText) return true;
-  return /^Image:\s/.test(altText.trim());
+  return mediaDisplayName(item);
 }
 
 export default function AssetsLibrary() {
@@ -180,6 +173,12 @@ export default function AssetsLibrary() {
         data: { altText },
       });
     }
+    await invalidate();
+  };
+
+  const handleSaveTags = async (item: LibraryAssetItem, tags: string[]) => {
+    if (item.source !== "media") return;
+    await updateMedia.mutateAsync({ id: item.id, data: { tags } });
     await invalidate();
   };
 
@@ -296,7 +295,7 @@ export default function AssetsLibrary() {
         <div className="relative flex-1 min-w-[12rem] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search assets…"
+            placeholder="Search by title, file name or tag…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -389,6 +388,7 @@ export default function AssetsLibrary() {
               }}
               onDelete={() => handleDelete(item)}
               onSaveAlt={(alt) => handleSaveAlt(item, alt)}
+              onSaveTags={(tags) => handleSaveTags(item, tags)}
               onChangeCategory={(id) => handleChangeCategory(item, id)}
               onPreview={() => setLightboxItem(item)}
             />
@@ -493,6 +493,7 @@ function AssetCard({
   onCopy,
   onDelete,
   onSaveAlt,
+  onSaveTags,
   onChangeCategory,
   onPreview,
 }: {
@@ -504,6 +505,7 @@ function AssetCard({
   onCopy: () => void;
   onDelete: () => void;
   onSaveAlt: (altText: string) => Promise<void>;
+  onSaveTags: (tags: string[]) => Promise<void>;
   onChangeCategory: (categoryId: string | null) => Promise<void>;
   onPreview: () => void;
 }) {
@@ -511,7 +513,17 @@ function AssetCard({
   const isImage = (item.mime ?? "").startsWith("image/");
   const [alt, setAlt] = useState(item.altText ?? "");
   const [state, setState] = useState<SaveState>("idle");
-  const altNeedsReview = isImage && isPlaceholderAlt(alt);
+  const altNeedsReview = isImage && isPlaceholderTitle({ altText: alt, originalName: item.originalName });
+  const name = displayName(item);
+  const [tags, setTags] = useState<string[]>(item.tags ?? []);
+  useEffect(() => {
+    setTags(item.tags ?? []);
+  }, [item.tags]);
+  const saveTags = (next: string[]) => {
+    const prev = tags;
+    setTags(next);
+    onSaveTags(next).catch(() => setTags(prev));
+  };
 
   const currentCategoryId =
     item.categoryId ?? categories.find((c) => c.slug === item.categorySlug)?.id ?? null;
@@ -539,23 +551,9 @@ function AssetCard({
         onClick={onPreview}
       >
         {isImage ? (
-          <img
-            src={thumbUrl}
-            alt={item.altText ?? ""}
-            className="h-full w-full object-cover"
-            loading="lazy"
-            decoding="async"
-          />
+          <MediaImageThumb src={thumbUrl} name={name} />
         ) : (
-          <div className="flex flex-col items-center justify-center gap-1.5 p-2 text-center text-muted-foreground">
-            <FileText className="h-8 w-8" />
-            <div className="text-[10px] break-all leading-tight">
-              {item.originalName ?? item.storageKey.split("/").pop()}
-            </div>
-            {item.byteSize != null && (
-              <div className="text-[10px]">{formatBytes(item.byteSize)}</div>
-            )}
-          </div>
+          <MediaFileThumb name={name} mime={item.mime} originalName={item.originalName} />
         )}
         <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <ZoomIn className="h-6 w-6 text-white drop-shadow" />
@@ -570,13 +568,16 @@ function AssetCard({
           <Badge
             variant="outline"
             className="absolute top-1.5 right-1.5 bg-amber-500/15 border-amber-500/40 text-amber-300 backdrop-blur text-[9px] px-1 py-0"
-            title="Alt text is a placeholder. Rewrite it as a meaningful description for screen readers."
+            title="Needs a title. Rewrite it as a meaningful description for screen readers."
           >
             <AlertTriangle className="h-2.5 w-2.5" />
           </Badge>
         )}
       </div>
       <div className="p-1.5 space-y-1">
+        <div className="truncate text-[11px] font-medium leading-tight" title={name}>
+          {name}
+        </div>
         <div className="relative">
           <Input
             value={alt}
@@ -585,7 +586,7 @@ function AssetCard({
               if (state === "saved") setState("idle");
             }}
             onBlur={handleBlur}
-            placeholder="Alt text"
+            placeholder="Title / alt text"
             className="h-7 text-[11px] pr-6"
             disabled={!canEdit}
             data-testid={`asset-alt-${item.source}-${item.id}`}
@@ -600,6 +601,15 @@ function AssetCard({
             {state === "saved" && <Check className="h-3 w-3 text-green-600" />}
           </div>
         </div>
+        {item.source === "media" ? (
+          <MediaTagEditor
+            tags={tags}
+            onChange={saveTags}
+            disabled={!canEdit}
+            compact
+            testIdPrefix={`asset-tag-${item.id}`}
+          />
+        ) : null}
         <Select
           value={currentCategoryId ?? NONE_CATEGORY}
           onValueChange={(v) =>

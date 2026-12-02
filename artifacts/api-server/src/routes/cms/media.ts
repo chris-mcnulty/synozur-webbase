@@ -10,6 +10,26 @@ import { consumeSpeUpload } from "../../lib/storage/spe/uploadCache";
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 
+const TagsField = z
+  .array(z.string().trim().min(1).max(60))
+  .max(30)
+  .transform(normalizeTags);
+
+/** Trim, collapse whitespace and de-duplicate case-insensitively, keeping
+ *  the first spelling an editor used. */
+export function normalizeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.replace(/\s+/g, " ").trim();
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out;
+}
+
 const ListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(500).default(50),
@@ -37,6 +57,8 @@ router.get("/cms/media", requireAuth, async (req, res) => {
       ilike(mediaTable.altText, like),
       ilike(mediaTable.originalName, like),
       ilike(mediaTable.storageKey, like),
+      // Partial, case-insensitive match against any tag.
+      sql`exists (select 1 from unnest(${mediaTable.tags}) as t(tag) where t.tag ilike ${like})`,
     );
     if (searchExpr) conditions.push(searchExpr);
   }
@@ -80,6 +102,7 @@ const RegisterBody = z.object({
   altText: z.string().trim().min(1, "Alt text is required"),
   originalName: z.string().nullish(),
   categoryId: z.string().uuid().nullish(),
+  tags: TagsField.optional(),
 });
 
 router.post(
@@ -117,6 +140,7 @@ router.post(
         altText: parsed.data.altText,
         originalName: parsed.data.originalName ?? speEntry?.originalName ?? null,
         categoryId: parsed.data.categoryId ?? null,
+        tags: parsed.data.tags ?? [],
         uploadedBy: req.authedUser!.id,
         speFileId: speEntry?.speFileId ?? null,
         speContainerId: speEntry?.speContainerId ?? null,
@@ -133,6 +157,7 @@ const UpdateBody = z.object({
   height: z.number().int().nullish(),
   originalName: z.string().nullish(),
   categoryId: z.string().uuid().nullish(),
+  tags: TagsField.optional(),
 });
 
 router.patch(
@@ -163,6 +188,7 @@ router.patch(
       updates.originalName = parsed.data.originalName ?? null;
     if (parsed.data.categoryId !== undefined)
       updates.categoryId = parsed.data.categoryId ?? null;
+    if (parsed.data.tags !== undefined) updates.tags = parsed.data.tags;
     if (Object.keys(updates).length === 0) {
       const existing = await db.query.mediaTable.findFirst({
         where: eq(mediaTable.id, String(req.params.id)),

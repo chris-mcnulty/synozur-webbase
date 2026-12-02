@@ -10,7 +10,7 @@ import {
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { stashSpeUpload } from "../lib/storage/spe/uploadCache";
 import { requireAuth, requireRole } from "../middlewares/auth";
-import { cachedPublicImage, isCacheablePublicImage, publicImageIdentity } from "../lib/storage/publicImageCache";
+import { PublicImageCacheBypass, cachedPublicImage, isCacheablePublicImage, publicImageIdentity } from "../lib/storage/publicImageCache";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -602,14 +602,21 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     // authenticated routes/tables and must never enter this cache. Resolve the
     // row on every request so deleted/replaced identities cannot hit old entries.
     if (overlay && isCacheablePublicImage(overlay)) {
-      response = await cachedPublicImage(
-        publicImageIdentity(overlay), parseWidth(req), parseFormat(req),
-        () => objectStorageService.downloadObject(objectStorageService.speRef(
-          overlay.storageKey, overlay.speFileId!, overlay.speContainerId!,
-        )),
-      );
-      await streamObjectToResponse(response, res, null, parseFormat(req));
-      return;
+      try {
+        response = await cachedPublicImage(
+          publicImageIdentity(overlay), parseWidth(req), parseFormat(req),
+          () => objectStorageService.downloadObject(objectStorageService.speRef(
+            overlay.storageKey, overlay.speFileId!, overlay.speContainerId!,
+          )),
+        );
+        await streamObjectToResponse(response, res, null, parseFormat(req));
+        return;
+      } catch (error) {
+        // Busy queue, oversized download or pixel-limit images: serve them
+        // through the uncached streaming path below instead of a 500.
+        if (!(error instanceof PublicImageCacheBypass)) throw error;
+        req.log.debug({ storageKey, reason: error.message }, "Public image cache bypassed");
+      }
     }
     if (overlay?.speFileId) {
       // Migrated row → read via SPE. The ref shape carries speFileId so

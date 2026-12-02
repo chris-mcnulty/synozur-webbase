@@ -1,7 +1,29 @@
 import sharp from "sharp";
 
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
+const MAX_INPUT_PIXELS = 40_000_000;
 const TTL_MS = 24 * 60 * 60 * 1000;
+/** Simultaneous distinct cache fills (SPE downloads + decodes) per cache. */
+const DEFAULT_CONCURRENCY = 8;
+/** Requests allowed to wait for a fill slot before callers are told to bypass. */
+const DEFAULT_MAX_QUEUE = 512;
+
+/**
+ * Thrown when an image should not (or cannot right now) go through the
+ * in-memory cache: the wait queue is full, the download is larger than the
+ * cache will hold, or the image exceeds the decode pixel limit. Callers must
+ * serve the image through the uncached streaming path instead of failing.
+ */
+export class PublicImageCacheBypass extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PublicImageCacheBypass";
+  }
+}
+
+function isPixelLimitError(error: unknown): boolean {
+  return error instanceof Error && /pixel limit/i.test(error.message);
+}
 type Image = { bytes: Buffer; contentType: string };
 type Entry = { image: Image; expires: number };
 
@@ -11,35 +33,47 @@ type Entry = { image: Image; expires: number };
 export class PublicImageCache {
   private entries = new Map<string, Entry>();
   private pending = new Map<string, Promise<Image>>();
+  private waiters: Array<() => void> = [];
   private used = 0;
   private counters = { hits: 0, misses: 0, coalesced: 0, evictions: 0, expirations: 0, failures: 0, rejected: 0, oversized: 0 };
   snapshot() {
-    return { ...this.counters, bytes: this.used, budget: this.budget, entries: this.entries.size, pending: this.pending.size };
+    return { ...this.counters, bytes: this.used, budget: this.budget, entries: this.entries.size, pending: this.pending.size, waiting: this.waiters.length };
   }
   constructor(
     private budget = 128 * 1024 * 1024,
     private ttl = TTL_MS,
     private now = () => Date.now(),
+    private concurrency = DEFAULT_CONCURRENCY,
+    private maxQueue = DEFAULT_MAX_QUEUE,
   ) {}
 
   async get(key: string, load: () => Promise<Image>): Promise<Image> {
-    const found = this.entries.get(key);
-    if (found) {
-      this.entries.delete(key);
-      if (found.expires > this.now()) {
-        this.counters.hits++;
-        this.entries.set(key, found);
-        return found.image;
+    // Loop: a request that had to wait for a fill slot re-checks the cache
+    // and in-flight fills when it wakes, because the same key may have been
+    // loaded by another request in the meantime.
+    for (;;) {
+      const found = this.entries.get(key);
+      if (found) {
+        this.entries.delete(key);
+        if (found.expires > this.now()) {
+          this.counters.hits++;
+          this.entries.set(key, found);
+          return found.image;
+        }
+        this.used -= found.image.bytes.length;
+        this.counters.expirations++;
       }
-      this.used -= found.image.bytes.length;
-      this.counters.expirations++;
-    }
-    const running = this.pending.get(key);
-    if (running) { this.counters.coalesced++; return running; }
-    // Bound simultaneous distinct cache fills as well as retained bytes.
-    if (this.pending.size >= 8) {
-      this.counters.rejected++;
-      throw new Error("Public image cache is busy; retry shortly");
+      const running = this.pending.get(key);
+      if (running) { this.counters.coalesced++; return running; }
+      // Bound simultaneous distinct cache fills as well as retained bytes.
+      // Over the limit, wait in a bounded queue instead of failing; only a
+      // full queue sends the caller to the uncached path.
+      if (this.pending.size < this.concurrency) break;
+      if (this.waiters.length >= this.maxQueue) {
+        this.counters.rejected++;
+        throw new PublicImageCacheBypass("Public image cache queue is full");
+      }
+      await new Promise<void>(resolve => this.waiters.push(resolve));
     }
     this.counters.misses++;
     const promise = Promise.resolve().then(load).then(image => {
@@ -55,7 +89,14 @@ export class PublicImageCache {
       } else this.counters.oversized++;
       return image;
     }).catch(error => { this.counters.failures++; throw error; })
-      .finally(() => this.pending.delete(key));
+      .finally(() => {
+        this.pending.delete(key);
+        // Wake every waiter: each re-checks for a hit, an in-flight fill to
+        // join, or a free slot, and re-queues (in order) otherwise.
+        const woken = this.waiters;
+        this.waiters = [];
+        for (const wake of woken) wake();
+      });
     this.pending.set(key, promise);
     return promise;
   }
@@ -94,20 +135,55 @@ async function readImage(response: Response): Promise<Image> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > MAX_IMAGE_BYTES) throw new Error("Image exceeds cache download limit");
+      if (size > MAX_IMAGE_BYTES) throw new PublicImageCacheBypass("Image exceeds cache download limit");
       chunks.push(Buffer.from(value));
     }
   } finally {
     await reader.cancel();
   }
   const bytes = Buffer.concat(chunks);
-  const metadata = await sharp(bytes, { limitInputPixels: 40_000_000 }).metadata();
+  let metadata: sharp.Metadata;
+  try {
+    metadata = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+  } catch (error) {
+    if (isPixelLimitError(error)) throw new PublicImageCacheBypass("Image exceeds cache pixel limit");
+    throw error;
+  }
+  if ((metadata.width ?? 0) * (metadata.height ?? 0) > MAX_INPUT_PIXELS) {
+    throw new PublicImageCacheBypass("Image exceeds cache pixel limit");
+  }
   const mime = metadata.format === "jpg" ? "image/jpeg" : `image/${metadata.format}`;
   if (!rasterTypes.has(mime)) throw new Error("Downloaded media is not a supported raster image");
   return { bytes, contentType: mime };
 }
 
+// Identities already known to bypass the cache (too large / too many pixels),
+// so repeat requests skip straight to the uncached path instead of
+// downloading the original twice. Bounded; cleared wholesale when full.
+const knownBypass = new Set<string>();
+const MAX_KNOWN_BYPASS = 2000;
+
 export async function cachedPublicImage(
+  identity: string, width: number | null, format: "webp" | "jpeg",
+  download: () => Promise<Response>,
+): Promise<Response> {
+  if (knownBypass.has(identity)) throw new PublicImageCacheBypass("Image is served uncached");
+  try {
+    return await cachedPublicImageInner(identity, width, format, download);
+  } catch (error) {
+    const bypass = error instanceof PublicImageCacheBypass ? error
+      : isPixelLimitError(error) ? new PublicImageCacheBypass("Image exceeds cache pixel limit") : null;
+    if (!bypass) throw error;
+    // A full queue is transient; size/pixel limits are a property of the image.
+    if (!/queue is full/.test(bypass.message)) {
+      if (knownBypass.size >= MAX_KNOWN_BYPASS) knownBypass.clear();
+      knownBypass.add(identity);
+    }
+    throw bypass;
+  }
+}
+
+async function cachedPublicImageInner(
   identity: string, width: number | null, format: "webp" | "jpeg",
   download: () => Promise<Response>,
 ): Promise<Response> {
@@ -116,7 +192,7 @@ export async function cachedPublicImage(
     JSON.stringify([identity, width, format]),
     async () => {
       const input = await original();
-      const pipeline = sharp(input.bytes, { limitInputPixels: 40_000_000 })
+      const pipeline = sharp(input.bytes, { limitInputPixels: MAX_INPUT_PIXELS })
         .rotate().resize({ width, withoutEnlargement: true });
       const bytes = await (format === "jpeg"
         ? pipeline.flatten({ background: "#ffffff" }).jpeg({ quality: 82, mozjpeg: true })

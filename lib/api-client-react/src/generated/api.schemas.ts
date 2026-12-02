@@ -1069,6 +1069,8 @@ export interface MediaItem {
    */
   altText: string;
   originalName?: string | null;
+  /** Editor labels used to find the item in the media picker. */
+  tags?: string[];
   categoryId?: string | null;
   uploadedBy?: string | null;
   createdAt: string;
@@ -1096,10 +1098,20 @@ export interface RegisterMediaBody {
    */
   altText: string;
   originalName?: string | null;
+  /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
   categoryId?: string | null;
 }
 
 export interface UpdateMediaBody {
+  /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
   /**
    * When provided must be a non-empty string. Omit to leave the existing alt text unchanged.
    * @minLength 1
@@ -1187,6 +1199,8 @@ export interface LibraryAssetItem {
   height?: number | null;
   altText?: string | null;
   originalName?: string | null;
+  /** Editor labels (media rows only; legacy assets have none). */
+  tags?: string[];
   categoryId?: string | null;
   categorySlug?: string | null;
   categoryLabel?: string | null;
@@ -4783,6 +4797,9 @@ export type ListCmsMediaParams = {
    * @maximum 500
    */
   pageSize?: number;
+  /**
+   * Matches title (alt text), original file name or tag.
+   */
   search?: string;
   categoryId?: string;
   /**

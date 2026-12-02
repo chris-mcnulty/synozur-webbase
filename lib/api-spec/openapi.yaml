@@ -1388,6 +1388,7 @@ paths:
             default: 50
         - in: query
           name: search
+          description: Matches title (alt text), original file name or tag.
           schema:
             type: string
         - in: query
@@ -6519,6 +6520,11 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: Editor labels used to find the item in the media picker.
+          type: array
+          items:
+            type: string
         categoryId:
           type: string
           format: uuid
@@ -6584,6 +6590,16 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: >-
+            Editor labels. Trimmed and de-duplicated (case-insensitive) by
+            the server. On update, the list replaces the stored tags.
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
         categoryId:
           type: string
           format: uuid
@@ -6591,6 +6607,16 @@ components:
     UpdateMediaBody:
       type: object
       properties:
+        tags:
+          description: >-
+            Editor labels. Trimmed and de-duplicated (case-insensitive) by
+            the server. On update, the list replaces the stored tags.
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
         altText:
           description: >-
             When provided must be a non-empty string. Omit to leave
@@ -6742,6 +6768,11 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: Editor labels (media rows only; legacy assets have none).
+          type: array
+          items:
+            type: string
         categoryId:
           type: string
           format: uuid

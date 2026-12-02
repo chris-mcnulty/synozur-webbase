@@ -2178,7 +2178,10 @@ export const ListCmsMediaQueryParams = zod.object({
     .min(1)
     .max(listCmsMediaQueryPageSizeMax)
     .default(listCmsMediaQueryPageSizeDefault),
-  search: zod.coerce.string().optional(),
+  search: zod.coerce
+    .string()
+    .optional()
+    .describe("Matches title (alt text), original file name or tag."),
   categoryId: zod.coerce.string().uuid().optional(),
   uncategorized: zod.coerce
     .boolean()
@@ -2203,6 +2206,10 @@ export const ListCmsMediaResponse = zod.object({
           'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
         ),
       originalName: zod.string().nullish(),
+      tags: zod
+        .array(zod.string())
+        .optional()
+        .describe("Editor labels used to find the item in the media picker."),
       categoryId: zod.string().uuid().nullish(),
       uploadedBy: zod.string().uuid().nullish(),
       createdAt: zod.coerce.date(),
@@ -2216,6 +2223,10 @@ export const ListCmsMediaResponse = zod.object({
 /**
  * @summary Register an uploaded media object (after presigned upload)
  */
+
+export const registerCmsMediaBodyTagsItemMax = 60;
+
+export const registerCmsMediaBodyTagsMax = 30;
 
 export const RegisterCmsMediaBody = zod.object({
   storageKey: zod.string().min(1),
@@ -2231,6 +2242,13 @@ export const RegisterCmsMediaBody = zod.object({
       "Required. Describe the image so screen readers and accessibility audits have meaningful content. Pre-fill from the file name at upload time and prompt the editor to improve before publish.",
     ),
   originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string().min(1).max(registerCmsMediaBodyTagsItemMax))
+    .max(registerCmsMediaBodyTagsMax)
+    .optional()
+    .describe(
+      "Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.",
+    ),
   categoryId: zod.string().uuid().nullish(),
 });
 
@@ -2258,7 +2276,18 @@ export const UpdateCmsMediaParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
 
+export const updateCmsMediaBodyTagsItemMax = 60;
+
+export const updateCmsMediaBodyTagsMax = 30;
+
 export const UpdateCmsMediaBody = zod.object({
+  tags: zod
+    .array(zod.string().min(1).max(updateCmsMediaBodyTagsItemMax))
+    .max(updateCmsMediaBodyTagsMax)
+    .optional()
+    .describe(
+      "Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.",
+    ),
   altText: zod
     .string()
     .min(1)
@@ -2288,6 +2317,10 @@ export const UpdateCmsMediaResponse = zod.object({
       'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
     ),
   originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string())
+    .optional()
+    .describe("Editor labels used to find the item in the media picker."),
   categoryId: zod.string().uuid().nullish(),
   uploadedBy: zod.string().uuid().nullish(),
   createdAt: zod.coerce.date(),
@@ -5413,6 +5446,10 @@ export const ListLibraryAssetsResponse = zod.object({
       height: zod.number().nullish(),
       altText: zod.string().nullish(),
       originalName: zod.string().nullish(),
+      tags: zod
+        .array(zod.string())
+        .optional()
+        .describe("Editor labels (media rows only; legacy assets have none)."),
       categoryId: zod.string().uuid().nullish(),
       categorySlug: zod.string().nullish(),
       categoryLabel: zod.string().nullish(),

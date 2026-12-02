@@ -4011,6 +4011,13 @@ export async function runMigrations(): Promise<void> {
         ADD COLUMN IF NOT EXISTS hubspot_deal_id TEXT;
     `);
 
+    // Dec 2026 — media tags so editors can label library items and the
+    // picker can search by tag. Empty array (not NULL) keeps reads simple.
+    await db.execute(sql`
+      ALTER TABLE media
+        ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}';
+    `);
+
     await migratePrivateCustomerPages();
     logger.info("Startup migrations complete");
   } catch (err) {

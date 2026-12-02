@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { PublicImageCache, cachedPublicImage, isCacheablePublicImage, publicImageIdentity, publicImageCacheStats } from "./publicImageCache";
+import { PublicImageCache, PublicImageCacheBypass, cachedPublicImage, isCacheablePublicImage, publicImageIdentity, publicImageCacheStats } from "./publicImageCache";
 
 const image = (n = 4) => ({ bytes: Buffer.alloc(n), contentType: "image/png" });
 test("shared hits, concurrent requests and expiry", async () => {
@@ -16,7 +16,7 @@ test("shared hits, concurrent requests and expiry", async () => {
   assert.equal(calls, 2);
   assert.deepEqual(c.snapshot(), {
     hits: 1, misses: 2, coalesced: 1, evictions: 0, expirations: 1,
-    failures: 0, rejected: 0, oversized: 0, bytes: 4, budget: 100, entries: 1, pending: 0,
+    failures: 0, rejected: 0, oversized: 0, bytes: 4, budget: 100, entries: 1, pending: 0, waiting: 0,
   });
 });
 test("LRU budget and failed fills", async () => {
@@ -42,7 +42,7 @@ test("oversized entries are not retained", async () => {
   assert.equal(c.snapshot().oversized, 2);
   assert.equal(c.snapshot().bytes, 0);
 });
-test("approved cache limits and busy counters", async () => {
+test("approved cache limits; fills over the limit wait instead of failing", async () => {
   const stats = publicImageCacheStats();
   assert.equal(stats.originals.budget, 1280 * 1024 ** 2);
   assert.equal(stats.variants.budget, 256 * 1024 ** 2);
@@ -50,11 +50,56 @@ test("approved cache limits and busy counters", async () => {
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
   const pending = Array.from({ length: 8 }, (_, i) => c.get(String(i), async () => { await wait; return image(); }));
-  await assert.rejects(c.get("ninth", async () => image()), /busy/);
+  let ninthLoaded = false;
+  const ninth = c.get("ninth", async () => { ninthLoaded = true; return image(); });
+  // A waiter for a key already in flight joins that fill when it wakes.
+  const dup = c.get("ninth", async () => { throw new Error("should coalesce"); });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(ninthLoaded, false);
+  assert.equal(c.snapshot().waiting, 2);
+  release();
+  await Promise.all([...pending, ninth, dup]);
+  assert.equal(ninthLoaded, true);
+  assert.equal(c.snapshot().rejected, 0);
+  assert.equal(c.snapshot().pending, 0);
+  assert.equal(c.snapshot().waiting, 0);
+});
+test("a full wait queue asks the caller to bypass the cache", async () => {
+  const c = new PublicImageCache(1024, 1000, () => 0, 1, 1);
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const first = c.get("a", async () => { await wait; return image(); });
+  const queued = c.get("b", async () => image());
+  await assert.rejects(c.get("c", async () => image()), PublicImageCacheBypass);
   assert.equal(c.snapshot().rejected, 1);
   release();
-  await Promise.all(pending);
-  assert.equal(c.snapshot().pending, 0);
+  await Promise.all([first, queued]);
+});
+test("many concurrent thumbnail requests all succeed", async () => {
+  const bytes = await sharp({ create: { width: 640, height: 480, channels: 3, background: "#336699" } }).png().toBuffer();
+  let downloads = 0;
+  const responses = await Promise.all(Array.from({ length: 60 }, (_, i) =>
+    cachedPublicImage(`burst-${i}`, 200, "webp", async () => {
+      downloads++;
+      await new Promise(r => setTimeout(r, 5));
+      return new Response(new Uint8Array(bytes));
+    })));
+  assert.equal(downloads, 60);
+  for (const response of responses) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/webp");
+    const meta = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    assert.equal(meta.width, 200);
+  }
+});
+test("images over the pixel limit bypass the cache and are remembered", async () => {
+  // 8000 x 6000 = 48M pixels, above the 40M decode limit.
+  const bytes = await sharp({ create: { width: 8000, height: 6000, channels: 3, background: "#000000" } }).png({ compressionLevel: 9 }).toBuffer();
+  let downloads = 0;
+  const load = async () => { downloads++; return new Response(new Uint8Array(bytes)); };
+  await assert.rejects(cachedPublicImage("huge", 200, "webp", load), PublicImageCacheBypass);
+  await assert.rejects(cachedPublicImage("huge", 200, "webp", load), PublicImageCacheBypass);
+  assert.equal(downloads, 1);
 });
 test("only known SPE raster media qualify; replacement identity changes", () => {
   const row = { storageKey: "/objects/test", speFileId: "one", speContainerId: "container", mime: "image/png", byteSize: 100 };

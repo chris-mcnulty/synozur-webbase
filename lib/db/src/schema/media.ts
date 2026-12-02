@@ -21,6 +21,9 @@ export const mediaTable = pgTable(
     // whitespace-only strings since `NOT NULL` alone wouldn't catch them.
     altText: text("alt_text").notNull(),
     originalName: text("original_name"),
+    // Free-form editor labels ("skyline", "minneapolis"). Searched by the
+    // media picker alongside the title (alt text) and original file name.
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     categoryId: uuid("category_id").references(() => assetCategoriesTable.id, {
       onDelete: "set null",
     }),

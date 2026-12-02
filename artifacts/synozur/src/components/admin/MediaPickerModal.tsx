@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { ObjectUploader } from "@workspace/object-storage-web";
-import { Search, Upload, Check, Copy, X, Tag } from "lucide-react";
+import { Search, Upload, Check, Copy, X, Tag, AlertTriangle, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +22,7 @@ import {
   useRegisterCmsMedia,
   useListAssetCategories,
   useBulkSetMediaCategory,
+  useUpdateCmsMedia,
   getListAssetCategoriesQueryKey,
   getListCmsMediaQueryKey,
 } from "@workspace/api-client-react";
@@ -39,6 +40,9 @@ import {
   DOCUMENT_ACCEPT_TYPES,
   VIDEO_ACCEPT_TYPES,
 } from "@/lib/asset-kind";
+import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
+import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
+import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
@@ -105,6 +109,11 @@ export function MediaPickerModal({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkCategoryId, setBulkCategoryId] = useState<string>(FILTER_NONE);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  // Saved edits from the lightbox, applied over the fetched list so the grid
+  // reflects a rename / tag change immediately (before the refetch lands).
+  const [edits, setEdits] = useState<Record<string, MediaItem>>({});
+  const [titleDraft, setTitleDraft] = useState("");
+  const [tagsDraft, setTagsDraft] = useState<string[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -183,8 +192,28 @@ export function MediaPickerModal({
       setSelectedIds(new Set());
       setBulkCategoryId(FILTER_NONE);
       setLightboxItem(null);
+      setEdits({});
     }
   }, [open, selectedId]);
+
+  useEffect(() => {
+    if (!lightboxItem) return;
+    setTitleDraft(lightboxItem.altText ?? "");
+    setTagsDraft(lightboxItem.tags ?? []);
+  }, [lightboxItem]);
+
+  const updateMedia = useUpdateCmsMedia({
+    mutation: {
+      onSuccess: (row) => {
+        setEdits((prev) => ({ ...prev, [row.id]: row }));
+        setLightboxItem((cur) => (cur && cur.id === row.id ? row : cur));
+        toast({ title: "Saved", description: mediaDisplayName(row) });
+        qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+      },
+      onError: (e: Error) =>
+        toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    },
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -194,7 +223,10 @@ export function MediaPickerModal({
     }
   }, [open, categorySlug, categories]);
 
-  const allItems = data?.items ?? [];
+  const allItems = useMemo(
+    () => (data?.items ?? []).map((m) => edits[m.id] ?? m),
+    [data, edits],
+  );
   const items = useMemo(() => {
     if (!kind) return allItems;
     return allItems.filter((m) => {
@@ -265,7 +297,7 @@ export function MediaPickerModal({
             <div className="relative flex-1 min-w-[160px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name…"
+                placeholder="Search by title, file name or tag…"
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 className="pl-9"
@@ -435,8 +467,17 @@ export function MediaPickerModal({
                   const isSelected = selectedIds.has(m.id);
                   const isImage = (m.mime ?? "").startsWith("image/");
                   const inSelectionMode = selectedIds.size > 0;
+                  const name = mediaDisplayName(m);
+                  const tags = m.tags ?? [];
+                  const needsTitle = isImage && isPlaceholderTitle(m);
+                  const hoverText = [
+                    name,
+                    m.originalName && m.originalName !== name ? `File: ${m.originalName}` : null,
+                    tags.length ? `Tags: ${tags.join(", ")}` : null,
+                    needsTitle ? "Needs a title" : null,
+                  ].filter(Boolean).join("\n");
                   return (
-                    <div key={m.id} className="relative group">
+                    <div key={m.id} className="relative group min-w-0" title={hoverText}>
                       <button
                         type="button"
                         onClick={() => setLightboxItem(m)}
@@ -450,24 +491,36 @@ export function MediaPickerModal({
                         data-testid={`media-item-${m.id}`}
                       >
                         {isImage ? (
-                          <img
-                            src={mediaUrl(m, { width: 200 })}
-                            alt={m.altText ?? ""}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
+                          <MediaImageThumb src={mediaUrl(m, { width: 200 })} name={name} />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-muted text-[10px] text-muted-foreground p-1 break-all leading-tight">
-                            {m.storageKey.split("/").pop()}
-                          </div>
+                          <MediaFileThumb name={name} mime={m.mime} originalName={m.originalName} />
                         )}
                         {isPicked && !isSelected && (
                           <div className="absolute top-1 right-1 bg-primary text-primary-foreground rounded-full p-0.5">
                             <Check className="h-2.5 w-2.5" />
                           </div>
                         )}
+                        {needsTitle && (
+                          <span
+                            className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-amber-500/90 px-1 text-[9px] font-medium text-black"
+                            data-testid={`media-needs-title-${m.id}`}
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5" />
+                            Needs a title
+                          </span>
+                        )}
                       </button>
+                      <div
+                        className="mt-0.5 truncate text-[11px] leading-tight"
+                        data-testid={`media-caption-${m.id}`}
+                      >
+                        {name}
+                      </div>
+                      {tags.length > 0 && (
+                        <div className="truncate text-[10px] leading-tight text-muted-foreground">
+                          {tags.map((t) => `#${t}`).join(" ")}
+                        </div>
+                      )}
 
                       {/* Checkbox for bulk selection */}
                       <label
@@ -528,8 +581,8 @@ export function MediaPickerModal({
         >
           <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
             <DialogHeader>
-              <DialogTitle className="truncate text-sm font-medium">
-                {lightboxItem.originalName ?? lightboxItem.storageKey.split("/").pop()}
+              <DialogTitle className="truncate text-sm font-medium" title={mediaDisplayName(lightboxItem)}>
+                {mediaDisplayName(lightboxItem)}
               </DialogTitle>
             </DialogHeader>
 
@@ -543,13 +596,85 @@ export function MediaPickerModal({
                 />
               </div>
             )}
+            {!(lightboxItem.mime ?? "").startsWith("image/") && (
+              <div className="h-40 overflow-hidden rounded-md">
+                <MediaFileThumb
+                  name={mediaDisplayName(lightboxItem)}
+                  mime={lightboxItem.mime}
+                  originalName={lightboxItem.originalName}
+                />
+              </div>
+            )}
+
+            {/* Title + tags editing */}
+            <div className="space-y-2 rounded-md border border-border p-3">
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="media-lightbox-title"
+                  className="text-xs font-medium text-muted-foreground whitespace-nowrap w-12"
+                >
+                  Title
+                </label>
+                <Input
+                  id="media-lightbox-title"
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  placeholder="Describe the image (also used as alt text)"
+                  className="h-8 text-sm"
+                  data-testid="input-lightbox-title"
+                />
+                {(lightboxItem.mime ?? "").startsWith("image/") &&
+                  isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-amber-500">
+                      <AlertTriangle className="h-3 w-3" /> Needs a title
+                    </span>
+                  )}
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="text-xs font-medium text-muted-foreground w-12 pt-1.5">Tags</span>
+                <div className="flex-1">
+                  <MediaTagEditor
+                    tags={tagsDraft}
+                    onChange={setTagsDraft}
+                    testIdPrefix="lightbox-tag"
+                  />
+                </div>
+              </div>
+              {(() => {
+                const titleChanged = titleDraft.trim() !== (lightboxItem.altText ?? "");
+                const tagsChanged =
+                  tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+                const dirty = titleChanged || tagsChanged;
+                return (
+                  <div className="flex justify-end">
+                    <Button
+                      size="sm"
+                      disabled={!dirty || !titleDraft.trim() || updateMedia.isPending}
+                      onClick={() =>
+                        updateMedia.mutate({
+                          id: lightboxItem.id,
+                          data: {
+                            ...(titleChanged ? { altText: titleDraft.trim() } : {}),
+                            ...(tagsChanged ? { tags: tagsDraft } : {}),
+                          },
+                        })
+                      }
+                      data-testid="button-lightbox-save"
+                    >
+                      {updateMedia.isPending && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
+                      Save changes
+                    </Button>
+                  </div>
+                );
+              })()}
+            </div>
 
             {/* Metadata */}
             <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mt-1">
-              {lightboxItem.altText && (
+              {lightboxItem.originalName && (
                 <>
-                  <span className="text-muted-foreground font-medium whitespace-nowrap">Alt text</span>
-                  <span className="break-words">{lightboxItem.altText}</span>
+                  <span className="text-muted-foreground font-medium whitespace-nowrap">File name</span>
+                  <span className="break-words">{lightboxItem.originalName}</span>
                 </>
               )}
               {(lightboxItem.width || lightboxItem.height) && (
@@ -614,7 +739,7 @@ export function MediaPickerModal({
                 }}
                 data-testid="button-lightbox-select"
               >
-                Use this image
+                {(lightboxItem.mime ?? "").startsWith("image/") ? "Use this image" : "Use this file"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -671,7 +796,8 @@ export async function uploadAndRegisterImage(): Promise<string | null> {
             publicUrl,
             mime: file.type || "application/octet-stream",
             byteSize: file.size,
-            altText: file.name,
+            altText: `Image: ${file.name.replace(/\.[^./\\]+$/, "").trim() || "untitled"}`,
+            originalName: file.name,
           }),
         });
         if (!res.ok) {

@@ -18,6 +18,8 @@ export interface LibraryAssetItem {
   height?: number | null;
   altText?: string | null;
   originalName?: string | null;
+  /** Editor labels (media rows only; legacy assets have none). */
+  tags?: string[];
   categoryId?: string | null;
   categorySlug?: string | null;
   categoryLabel?: string | null;

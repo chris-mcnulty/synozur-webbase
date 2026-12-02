@@ -8,6 +8,11 @@
 
 export interface UpdateMediaBody {
   /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
+  /**
    * When provided must be a non-empty string. Omit to leave the existing alt text unchanged.
    * @minLength 1
    */

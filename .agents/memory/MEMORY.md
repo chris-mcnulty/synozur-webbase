@@ -32,3 +32,4 @@
 - [Orion reporting semantics](orion-reporting-semantics.md) — annual Core/All sessions are primary; Orion visits count as marketing sessions, never activity or unique people.
 - [SPE image caching](spe-image-caching.md) — reduce public-image reads without new storage; private customer assets stay outside the cache.
 - [Landing block release order](landing-block-release-order.md) — new CMS block types/images must be code-published before content import; scroll-capture via Playwright+/repl/tools/bin/chromium.
+- [Media picker names & cache bypass](media-picker-names.md) — title=alt_text, tags column; real Media Library is /library/assets; cache limits must bypass, never 500.
