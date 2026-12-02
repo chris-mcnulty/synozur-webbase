@@ -14,7 +14,7 @@
  */
 
 import { z } from "zod";
-import { COLLECTION_ITEM_KINDS, COLLECTION_LAYOUTS } from "@workspace/db/schema";
+import { CARD_GRID_STYLES, COLLECTION_ITEM_KINDS, COLLECTION_LAYOUTS } from "@workspace/db/schema";
 
 const HeroBlockSchema = z.object({
   type: z.literal("hero"),
@@ -44,6 +44,8 @@ const CardGridBlockSchema = z.object({
   type: z.literal("cardGrid"),
   heading: z.string().nullish(),
   intro: z.string().nullish(),
+  // Absent → "standard", so pages stored before this setting look unchanged.
+  cardStyle: z.enum(CARD_GRID_STYLES).nullish(),
   cards: z.array(CardGridCardSchema),
 });
 

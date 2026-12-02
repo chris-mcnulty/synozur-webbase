@@ -50,6 +50,12 @@ const EXTRA_BLOCKS = [
     intro: "Dark journey intro.", steps: journeySteps, throughline: "Dark journey throughline." },
   { type: "methodJourney", theme: "light", eyebrow: "Light journey eyebrow", heading: "Light journey section",
     intro: "Light journey intro.", steps: journeySteps, throughline: "Light journey throughline." },
+  { type: "cardGrid", cardStyle: "statistic", heading: "Statistic section", intro: "Figures that matter.", cards: [
+    { code: "73%", title: "of leaders moved budget to AI this year.", source: "Example survey 2026", level: "Advanced" },
+    { code: "3.1x", title: "return on governed AI programs.", description: "Compared with ungoverned pilots.",
+      source: "Example study", url: "/method" },
+    { code: "$4.2M", title: "average annual AI spend at scale.", source: "Example report", url: "https://example.test/report" },
+  ] },
   { type: "imageDivider", image: img("divider"), height: "sm", caption: "Image divider caption." },
   { type: "image", url: "https://images.example.test/figure.png", alt: "Figure", caption: "Image block caption." },
   { type: "faq", heading: "FAQ section", items: [{ q: "FAQ question?", a: "FAQ answer text." }] },
@@ -61,7 +67,7 @@ const EXTRA_BLOCKS = [
 ];
 // Text that identifies the section (or figure) each extra block renders.
 const SECTION_MARKERS = [
-  "Split hero eyebrow", "Tinted media section", "Dark media section", "Light media section",
+  "Split hero eyebrow", "Statistic section", "Tinted media section", "Dark media section", "Light media section",
   "Governance diagram section", "Roles ecosystem section", "Dark journey section", "Light journey section",
   "Image divider caption.", "Image block caption.", "FAQ section", "Card collection section", "List collection section",
 ];
@@ -209,11 +215,36 @@ for (const mobile of [false, true]) {
               await card.scrollIntoViewIfNeeded();
               await expect(card).toHaveCSS("opacity", "1");
             }
-            await expect(page.getByTestId("card-open-label")).toHaveCount(4);
+            await expect(cards.getByTestId("card-open-label")).toHaveCount(4);
+            // Standard cards keep the small code label, never the statistic figure.
+            await expect(cards.getByTestId("card-statistic")).toHaveCount(0);
             // Level badges (each known level plus the fallback style) must pass AA.
-            await expect(page.getByTestId("card-level-badge")).toHaveCount(4);
-            await expectReadable(page.getByTestId("card-level-badge"));
+            await expect(cards.getByTestId("card-level-badge")).toHaveCount(4);
+            await expectReadable(cards.getByTestId("card-level-badge"));
             await expectReadable(cards.locator('[data-testid="card-open-label"], h3, p, .justify-between > span:first-child'));
+            // Statistic-style card grid: big highlighted figures that fit their cards.
+            const statSection = page.locator("section[data-card-style='statistic']");
+            const stats = statSection.getByTestId("card-statistic");
+            await expect(stats).toHaveText(["73%", "3.1x", "$4.2M"]);
+            for (const card of await statSection.locator("li").all()) {
+              await card.scrollIntoViewIfNeeded();
+              await expect(card).toHaveCSS("opacity", "1");
+            }
+            for (const stat of await stats.all()) {
+              const m = await stat.evaluate((el) => {
+                const card = el.closest("li")!.getBoundingClientRect();
+                const r = el.getBoundingClientRect();
+                return { size: parseFloat(getComputedStyle(el).fontSize), fits: el.scrollWidth <= el.clientWidth + 1,
+                  inside: r.left >= card.left - 1 && r.right <= card.right + 1 };
+              });
+              expect(m.size).toBeGreaterThanOrEqual(32);
+              expect(m.fits && m.inside).toBe(true);
+            }
+            await expectReadable(stats);
+            await expect(statSection.getByTestId("card-statistic-source")).toHaveCount(3);
+            await expect(statSection.getByTestId("card-level-badge")).toHaveCount(1);
+            await expect(statSection.getByTestId("card-open-label")).toHaveCount(2);
+            await expect(statSection.getByRole("link")).toHaveCount(2);
             // Every other block type: all visible text in each section.
             for (const marker of SECTION_MARKERS) await expectSectionReadable(page, marker);
             // Return to the top so the header (hidden on scroll) is clickable again.

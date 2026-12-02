@@ -53,6 +53,7 @@ import {
   RolesEcosystemSection,
   SplitHeroSection,
 } from "@/components/landing-blocks/editorial-blocks";
+import { CardGridSection } from "@/components/landing-blocks/card-grid-section";
 import { blockProblems, validateBlocks } from "@/lib/landing-block-validation";
 import {
   landingPagesApi,
@@ -63,6 +64,7 @@ import {
   type LandingPageStatus,
   type LandingPagePillar,
   type CardGridCard,
+  type CardGridStyle,
   type LandingPageCTA,
 } from "@/lib/api-landing-pages";
 
@@ -400,6 +402,7 @@ const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
 // Block types with a live in-editor preview (the editorial blocks render the
 // exact public component so editors can check layout before saving).
 const PREVIEWABLE = new Set<LandingPageBlock["type"]>([
+  "cardGrid",
   "splitHero",
   "mediaText",
   "governanceDiagram",
@@ -410,6 +413,8 @@ const PREVIEWABLE = new Set<LandingPageBlock["type"]>([
 
 function BlockPreview({ block }: { block: LandingPageBlock }) {
   switch (block.type) {
+    case "cardGrid":
+      return <CardGridSection {...block} />;
     case "splitHero":
       return <SplitHeroSection {...block} />;
     case "mediaText":
@@ -1657,6 +1662,7 @@ function CardGridFields({
     });
   const removeCard = (i: number) =>
     onChange({ ...block, cards: block.cards.filter((_, idx) => idx !== i) });
+  const isStatistic = block.cardStyle === "statistic";
   const addCard = () =>
     onChange({
       ...block,
@@ -1686,6 +1692,23 @@ function CardGridFields({
           />
         </FormField>
       </FieldRow>
+      <FormField label="Card style">
+        <Select
+          value={block.cardStyle ?? "standard"}
+          onValueChange={(v) =>
+            onChange({ ...block, cardStyle: v as CardGridStyle })
+          }
+          disabled={disabled}
+        >
+          <SelectTrigger data-testid="select-card-style">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="standard">Standard</SelectItem>
+            <SelectItem value="statistic">Statistic (large highlighted figure)</SelectItem>
+          </SelectContent>
+        </Select>
+      </FormField>
       <div className="space-y-2">
         {block.cards.map((c, i) => (
           <div
@@ -1706,9 +1729,10 @@ function CardGridFields({
               </Button>
             </div>
             <FieldRow>
-              <FormField label="Code">
+              <FormField label={isStatistic ? "Statistic (e.g. 73%)" : "Code"}>
                 <Input
                   value={c.code ?? ""}
+                  placeholder={isStatistic ? "73%, 3.1x, $4.2M" : undefined}
                   onChange={(e) => updateCard(i, { ...c, code: e.target.value })}
                   disabled={disabled}
                 />

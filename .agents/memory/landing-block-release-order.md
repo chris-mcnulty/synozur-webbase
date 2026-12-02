@@ -9,3 +9,5 @@ New landing-page block types (and bundled /images/* photos) must be live in prod
 Screenshot tool full-page captures do not scroll, so lazy images and framer `whileInView` cards appear blank. For real full-page checks, use Playwright (`@playwright/test` from artifacts/synozur) with executablePath `/repl/tools/bin/chromium` and scroll the page before capturing.
 
 Newer releases refuse such an import early with "This page needs a newer site release", but a production release older than that check only gives a generic error — so never rely on the guard; keep the publish-then-import order.
+
+The same applies to new *settings* on existing block types (e.g. card-grid card style): a release without the setting silently strips the unknown field on import (zod strips unknown keys), so the page saves but loses the setting. The import pre-check now also flags unknown fields/choices on known block types, but only releases that include that check will catch it — publish code first.

@@ -9,13 +9,15 @@
  * saves successfully and then renders broken images.
  *
  * `preflightLandingPageImport` runs against the raw request body before the
- * strict schema parse and reports, in plain language, which block types
- * and image paths this release is missing. Pure apart from the injected
+ * strict schema parse and reports, in plain language, which block types,
+ * section settings (fields or choices on known block types) and image paths
+ * this release is missing. Pure apart from the injected
  * `imageExists` probe, so it's unit-testable without Express or a DB.
  */
 
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { z } from "zod";
 import { StructuralBlockSchema } from "./landingPagesSchema";
 
 export const NEEDS_NEWER_RELEASE_CODE = "NEEDS_NEWER_RELEASE" as const;
@@ -30,6 +32,14 @@ const BUNDLED_IMAGE_PREFIX = "/images/";
 
 export interface ImportPreflightResult {
   missingBlockTypes: string[];
+  /**
+   * Settings on known section types that this release doesn't understand,
+   * e.g. `cardGrid.cardStyle` (unknown field) or
+   * `cardGrid.cardStyle = "comparison"` (unknown choice). Without this the
+   * strict parse would silently strip unknown fields (losing the setting)
+   * or fail with a generic enum error.
+   */
+  missingSettings: string[];
   missingImages: string[];
 }
 
@@ -74,21 +84,82 @@ function collectBundledImages(value: unknown, out: Set<string>): void {
   if (rec) for (const v of Object.values(rec)) collectBundledImages(v, out);
 }
 
+const BLOCK_SCHEMAS: ReadonlyMap<string, z.ZodTypeAny> = new Map(
+  StructuralBlockSchema.options.map((opt) => [opt.shape.type.value, opt as z.ZodTypeAny]),
+);
+
+function unwrapSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
+  let s = schema;
+  for (;;) {
+    if (s instanceof z.ZodOptional || s instanceof z.ZodNullable) s = s.unwrap();
+    else if (s instanceof z.ZodDefault) s = s.removeDefault();
+    else if (s instanceof z.ZodEffects) s = s.innerType();
+    else return s;
+  }
+}
+
+/**
+ * Walk a raw value against the schema this release would parse it with and
+ * record object keys the schema doesn't declare (which zod would strip) and
+ * enum values it doesn't list. Type mismatches are left to the strict parse.
+ */
+function collectUnknownSettings(
+  value: unknown,
+  schema: z.ZodTypeAny,
+  path: string,
+  out: Set<string>,
+): void {
+  if (value === null || value === undefined) return;
+  const s = unwrapSchema(schema);
+  if (s instanceof z.ZodObject) {
+    const rec = asRecord(value);
+    if (!rec) return;
+    const shape = s.shape as Record<string, z.ZodTypeAny>;
+    for (const [key, v] of Object.entries(rec)) {
+      const child = shape[key];
+      if (!child) {
+        // A key explicitly set to null/undefined carries no setting to lose.
+        if (v !== null && v !== undefined) out.add(`${path}.${key}`);
+        continue;
+      }
+      collectUnknownSettings(v, child, `${path}.${key}`, out);
+    }
+    return;
+  }
+  if (s instanceof z.ZodArray) {
+    if (Array.isArray(value)) {
+      for (const v of value) collectUnknownSettings(v, s.element, path, out);
+    }
+    return;
+  }
+  if (s instanceof z.ZodEnum) {
+    const options = s.options as readonly string[];
+    if (typeof value === "string" && !options.includes(value)) {
+      out.add(`${path} = ${JSON.stringify(value)}`);
+    }
+  }
+}
+
 export function preflightLandingPageImport(
   body: unknown,
   imageExists: ((path: string) => boolean) | null,
 ): ImportPreflightResult {
   const page = asRecord(asRecord(body)?.["page"]);
   const missingBlockTypes = new Set<string>();
+  const missingSettings = new Set<string>();
   const images = new Set<string>();
-  if (!page) return { missingBlockTypes: [], missingImages: [] };
+  if (!page) return { missingBlockTypes: [], missingSettings: [], missingImages: [] };
 
   const blocks = Array.isArray(page["blocks"]) ? page["blocks"] : [];
   for (const block of blocks) {
     const type = asRecord(block)?.["type"];
-    if (typeof type === "string" && type && !KNOWN_BLOCK_TYPES.has(type)) {
+    if (typeof type !== "string" || !type) continue;
+    const schema = BLOCK_SCHEMAS.get(type);
+    if (!schema) {
       missingBlockTypes.add(type);
+      continue;
     }
+    collectUnknownSettings(block, schema, type, missingSettings);
   }
 
   if (imageExists) {
@@ -105,6 +176,7 @@ export function preflightLandingPageImport(
 
   return {
     missingBlockTypes: [...missingBlockTypes].sort(),
+    missingSettings: [...missingSettings].sort(),
     missingImages: missingImages.sort(),
   };
 }
@@ -112,12 +184,23 @@ export function preflightLandingPageImport(
 export function describePreflightFailure(
   result: ImportPreflightResult,
 ): ImportPreflightFailure | null {
-  const { missingBlockTypes, missingImages } = result;
-  if (missingBlockTypes.length === 0 && missingImages.length === 0) return null;
+  const { missingBlockTypes, missingSettings, missingImages } = result;
+  if (
+    missingBlockTypes.length === 0 &&
+    missingSettings.length === 0 &&
+    missingImages.length === 0
+  ) {
+    return null;
+  }
   const parts: string[] = [];
   if (missingBlockTypes.length > 0) {
     parts.push(
       `it uses section type${missingBlockTypes.length === 1 ? "" : "s"} this site doesn't have yet (${missingBlockTypes.join(", ")})`,
+    );
+  }
+  if (missingSettings.length > 0) {
+    parts.push(
+      `it uses section setting${missingSettings.length === 1 ? "" : "s"} this site doesn't support yet (${missingSettings.join(", ")})`,
     );
   }
   if (missingImages.length > 0) {
@@ -131,6 +214,7 @@ export function describePreflightFailure(
       "Publish the code release that includes them first, then import again. Nothing was saved.",
     code: NEEDS_NEWER_RELEASE_CODE,
     missingBlockTypes,
+    missingSettings,
     missingImages,
   };
 }

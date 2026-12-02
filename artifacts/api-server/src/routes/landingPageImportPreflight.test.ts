@@ -186,3 +186,48 @@ test("filesystem probe resolves the real repo's bundled Tribal photos", () => {
   assert.ok(probe, "public site image directory should be found from the api-server cwd");
   assert.equal(probe("/images/tribal/city-conversation.jpg"), true);
 });
+
+test("a statistic-style card grid passes on this release", () => {
+  const result = preflightLandingPageImport(
+    body([{ type: "cardGrid", cardStyle: "statistic", cards: [{ code: "73%", title: "T" }] }]),
+    allExist,
+  );
+  assert.deepEqual(result.missingSettings, []);
+  assert.equal(describePreflightFailure(result), null);
+});
+
+test("unknown settings on known section types are reported, not silently dropped", () => {
+  const result = preflightLandingPageImport(
+    body([
+      // A field an older release doesn't know (it would be stripped on save).
+      { type: "cardGrid", columns: 4, cards: [{ title: "T", badgeColor: "red" }] },
+      // A choice an older release doesn't list.
+      { type: "cardGrid", cardStyle: "comparison", cards: [] },
+      // Explicit nulls carry nothing to lose.
+      { type: "hero", title: "Hi", futureField: null },
+    ]),
+    allExist,
+  );
+  assert.deepEqual(result.missingBlockTypes, []);
+  assert.deepEqual(result.missingSettings, [
+    "cardGrid.cardStyle = \"comparison\"",
+    "cardGrid.cards.badgeColor",
+    "cardGrid.columns",
+  ]);
+  const failure = describePreflightFailure(result);
+  assert.ok(failure);
+  assert.equal(failure.code, NEEDS_NEWER_RELEASE_CODE);
+  assert.match(failure.error, /^This page needs a newer site release/);
+  assert.match(failure.error, /section settings this site doesn't support yet/);
+  assert.match(failure.error, /cardGrid\.columns/);
+  assert.match(failure.error, /Nothing was saved/);
+});
+
+test("collection items with refinements are walked for unknown settings", () => {
+  const result = preflightLandingPageImport(
+    body([{ type: "collection", key: "k", layout: "cards",
+      items: [{ kind: "external", url: "https://x.test", title: "X", pinned: true }] }]),
+    allExist,
+  );
+  assert.deepEqual(result.missingSettings, ["collection.items.pinned"]);
+});

@@ -76,10 +76,16 @@ export type CardGridCard = {
   source?: string | null;
 };
 
+// "standard" (default): Code is a small mono label. "statistic": Code is a
+// large highlighted figure (e.g. "73%") with the title as its supporting line.
+export const CARD_GRID_STYLES = ["standard", "statistic"] as const;
+export type CardGridStyle = (typeof CARD_GRID_STYLES)[number];
+
 export type CardGridBlock = {
   type: "cardGrid";
   heading?: string | null;
   intro?: string | null;
+  cardStyle?: CardGridStyle | null;
   cards: CardGridCard[];
 };
 
@@ -395,11 +401,18 @@ export class LandingPageImportConflictError extends LandingPagesApiError {
 export class LandingPageImportNeedsReleaseError extends LandingPagesApiError {
   missingBlockTypes: string[];
   missingImages: string[];
-  constructor(message: string, missingBlockTypes: string[], missingImages: string[]) {
+  missingSettings: string[];
+  constructor(
+    message: string,
+    missingBlockTypes: string[],
+    missingImages: string[],
+    missingSettings: string[] = [],
+  ) {
     super(message, 422);
     this.name = "LandingPageImportNeedsReleaseError";
     this.missingBlockTypes = missingBlockTypes;
     this.missingImages = missingImages;
+    this.missingSettings = missingSettings;
   }
 }
 
@@ -539,6 +552,7 @@ export const landingPagesApi = {
         detail,
         strings(obj["missingBlockTypes"]),
         strings(obj["missingImages"]),
+        strings(obj["missingSettings"]),
       );
     }
     throw new LandingPagesApiError(`${res.status} ${detail}`, res.status);

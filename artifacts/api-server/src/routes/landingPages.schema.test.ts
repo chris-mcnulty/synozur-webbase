@@ -229,3 +229,16 @@ test("cta keeps working without, and validates, a background image", () => {
   assert.equal(BlockSchema.safeParse({ ...cta, backgroundImage: { url: "/x.jpg", alt: "" } }).success, true);
   assert.equal(BlockSchema.safeParse({ ...cta, backgroundImage: { url: "", alt: "" } }).success, false);
 });
+
+test("card grid card style defaults to standard and accepts statistic", () => {
+  const grid = { type: "cardGrid", cards: [{ code: "73%", title: "Of firms moved budget" }] };
+  // Absent (pages stored before the setting existed) stays valid.
+  assert.equal(BlockSchema.safeParse(grid).success, true);
+  assert.equal(BlockSchema.safeParse({ ...grid, cardStyle: null }).success, true);
+  assert.equal(BlockSchema.safeParse({ ...grid, cardStyle: "standard" }).success, true);
+  const parsed = BlockSchema.safeParse({ ...grid, cardStyle: "statistic" });
+  assert.equal(parsed.success, true);
+  // The setting must survive the parse used on save / import (not be stripped).
+  assert.equal(parsed.success && parsed.data.type === "cardGrid" && parsed.data.cardStyle, "statistic");
+  assert.equal(BlockSchema.safeParse({ ...grid, cardStyle: "comparison" }).success, false);
+});

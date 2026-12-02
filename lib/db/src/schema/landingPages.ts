@@ -156,10 +156,16 @@ export type CardGridBlockCard = {
   source?: string | null;
 };
 
+// "standard" (default, absent on older rows): Code is a small mono label.
+// "statistic": Code renders as a large highlighted figure (e.g. "73%").
+export const CARD_GRID_STYLES = ["standard", "statistic"] as const;
+export type CardGridStyle = (typeof CARD_GRID_STYLES)[number];
+
 export type CardGridBlock = {
   type: "cardGrid";
   heading?: string | null;
   intro?: string | null;
+  cardStyle?: CardGridStyle | null;
   cards: CardGridBlockCard[];
 };
 
