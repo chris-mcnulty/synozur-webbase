@@ -401,6 +401,22 @@ export class LandingPageImportNeedsReleaseError extends LandingPagesApiError {
   }
 }
 
+// Admin path (relative to the admin router base) that opens the landing
+// page editor pre-filled with the topic collection starter layout. When an
+// item is given it's pre-added to the collection section.
+export const TOPIC_COLLECTION_TEMPLATE_PARAM = "topic-collection";
+export function newTopicCollectionPath(item?: {
+  kind: LinkedCollectionItemKind;
+  refId: string;
+}): string {
+  const params = new URLSearchParams({ template: TOPIC_COLLECTION_TEMPLATE_PARAM });
+  if (item) {
+    params.set("itemKind", item.kind);
+    params.set("itemId", item.refId);
+  }
+  return `/site-config/landing-pages/new?${params.toString()}`;
+}
+
 export const topicCollectionsApi = {
   search: (q: string, kind: LinkedCollectionItemKind | "all" = "all") => {
     const params = new URLSearchParams({ q, kind });
@@ -415,7 +431,13 @@ export const topicCollectionsApi = {
     }),
   membership: (kind: string, refId: string) => {
     const params = new URLSearchParams({ kind, refId });
-    return jsonFetch<{ available: boolean; items: CollectionMembershipRow[] }>(
+    return jsonFetch<{
+      available: boolean;
+      // Normalized reference to use as a collection item (events and
+      // workshops map to their Library entry). Present when available.
+      ref?: { kind: LinkedCollectionItemKind; refId: string };
+      items: CollectionMembershipRow[];
+    }>(
       url(`/cms/topic-collections/membership?${params.toString()}`),
     );
   },

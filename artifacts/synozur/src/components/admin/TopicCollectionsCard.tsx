@@ -1,10 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
-import { Library } from "lucide-react";
+import { Library, Plus } from "lucide-react";
+import { AppLink } from "@/components/ui/app-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { topicCollectionsApi, type CollectionMembershipRow } from "@/lib/api-landing-pages";
+import {
+  newTopicCollectionPath,
+  topicCollectionsApi,
+  type CollectionMembershipRow,
+} from "@/lib/api-landing-pages";
 
 // Item-side "Include in topic collections" checklist. Ticking a box adds
 // this item to the end of that collection section (manual order is kept
@@ -40,13 +44,21 @@ export function TopicCollectionsCard({
         member: row.next,
       }),
     onSuccess: (data) => {
-      qc.setQueryData(queryKey, { available: true, items: data.items });
+      qc.setQueryData(queryKey, (prev: typeof q.data) => ({
+        available: true,
+        ref: prev?.ref,
+        items: data.items,
+      }));
       qc.invalidateQueries({ queryKey: ["admin-landing-page"] });
       qc.invalidateQueries({ queryKey: ["admin-landing-pages"] });
     },
     onError: (err: Error) =>
       toast({ title: "Couldn't update collection", description: err.message, variant: "destructive" }),
   });
+  // Opens a new collection page with this item already in its collection
+  // section. Uses the server-normalized ref (events / workshops map to
+  // their Library entry).
+  const createHref = q.data?.ref ? newTopicCollectionPath(q.data.ref) : null;
 
   return (
     <Card data-testid="card-topic-collections">
@@ -70,13 +82,23 @@ export function TopicCollectionsCard({
           </p>
         )}
         {q.data?.available && q.data.items.length === 0 && (
-          <p className="text-muted-foreground">
-            No topic collections yet. Create one from{" "}
-            <Link href="/site-config/landing-pages" className="text-primary underline">
-              Landing pages
-            </Link>
-            .
-          </p>
+          <div className="space-y-1.5">
+            <p className="text-muted-foreground">
+              No topic collections yet. A collection is a curated set of resources on a
+              landing page.
+            </p>
+            {createHref && !disabled && (
+              <AppLink
+                href={createHref}
+                className="inline-flex items-center gap-1 font-medium text-primary"
+                data-testid="link-create-topic-collection"
+                asChild
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Create a topic collection
+              </AppLink>
+            )}
+          </div>
         )}
         {q.data?.available &&
           q.data.items.map((row) => {
@@ -111,6 +133,17 @@ export function TopicCollectionsCard({
             New additions go to the end of the section. Unpublished items stay hidden until
             published.
           </p>
+        )}
+        {q.data?.available && q.data.items.length > 0 && createHref && !disabled && (
+          <AppLink
+            href={createHref}
+            className="inline-flex items-center gap-1 pt-1 text-xs font-medium text-primary"
+            data-testid="link-new-collection-with-item"
+            asChild
+          >
+            <Plus className="h-3 w-3" />
+            New collection with this item
+          </AppLink>
         )}
       </CardContent>
     </Card>

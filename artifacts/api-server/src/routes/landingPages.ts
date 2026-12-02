@@ -289,7 +289,10 @@ router.get("/cms/topic-collections/membership", ...adminGuard, async (req, res) 
     res.json({ available: false, items: [] });
     return;
   }
-  res.json({ available: true, items: await listMembership(ref.kind, ref.refId) });
+  // `ref` is the normalized collection reference (events / workshops map
+  // to their Library entry) so the admin can pre-add this item to a new
+  // collection page without re-implementing the mapping client-side.
+  res.json({ available: true, ref, items: await listMembership(ref.kind, ref.refId) });
 });
 
 const MembershipBody = MembershipQuery.extend({

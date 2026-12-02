@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { AppLink } from "@/components/ui/app-link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, ExternalLink, Upload, Star } from "lucide-react";
+import { Plus, Pencil, Trash2, ExternalLink, Upload, Star, Library } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -26,6 +26,7 @@ import { useAdminAccess } from "@/components/admin/AdminGate";
 import { useToast } from "@/hooks/use-toast";
 import {
   landingPagesApi,
+  newTopicCollectionPath,
   LandingPageImportConflictError,
   LandingPageImportNeedsReleaseError,
   type LandingPageDto,
@@ -33,6 +34,18 @@ import {
 } from "@/lib/api-landing-pages";
 
 const LIST_KEY = ["admin-landing-pages"];
+
+// Topic collection sections on a page and the total items across them.
+function collectionSummary(p: LandingPageDto): { sections: number; items: number } {
+  let sections = 0;
+  let items = 0;
+  for (const b of p.blocks) {
+    if (b.type !== "collection") continue;
+    sections++;
+    items += b.items.length;
+  }
+  return { sections, items };
+}
 
 // Pending import that needs a confirmation step because the slug already
 // exists in this environment. We keep the parsed payload around so the
@@ -174,6 +187,11 @@ export default function AdminLandingPagesList() {
             >
               <Upload className="h-4 w-4 mr-2" /> Import
             </Button>
+            <Button asChild variant="outline" data-testid="button-create-topic-collection">
+              <AppLink href={newTopicCollectionPath()} asChild unstyled>
+                <Library className="h-4 w-4 mr-2" /> New topic collection
+              </AppLink>
+            </Button>
             <Button asChild data-testid="button-create-landing-page">
               <AppLink href="/site-config/landing-pages/new" asChild unstyled>
                 <Plus className="h-4 w-4 mr-2" /> New landing page
@@ -193,6 +211,14 @@ export default function AdminLandingPagesList() {
         <strong>Export</strong> (from the editor) and <strong>Import</strong>{" "}
         (here) to move a page between environments without a full database
         replacement.
+      </p>
+      <p className="text-sm text-muted-foreground mb-4 max-w-3xl">
+        <strong>Topic collections</strong> are landing pages with one or more
+        curated sections of resources — models, white papers, videos, podcast
+        episodes, events, and outside links — in the order you choose. Start
+        one with <strong>New topic collection</strong>, or from the “Topic
+        collections” card on any item you’re editing. Pages that contain a
+        collection are marked in the list below.
       </p>
 
       <div className="rounded-md border border-border overflow-x-auto">
@@ -238,6 +264,21 @@ export default function AdminLandingPagesList() {
                     >
                       {p.title}
                     </AppLink>
+                    {(() => {
+                      const c = collectionSummary(p);
+                      if (c.sections === 0) return null;
+                      return (
+                        <Badge
+                          variant="outline"
+                          className="ml-2 gap-1 border-primary/40 text-primary"
+                          title={`${c.sections} collection section${c.sections === 1 ? "" : "s"}`}
+                          data-testid={`badge-collection-${p.id}`}
+                        >
+                          <Library className="h-3 w-3" aria-hidden="true" />
+                          Collection · {c.items} item{c.items === 1 ? "" : "s"}
+                        </Badge>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground font-mono">
                     /{p.slug}

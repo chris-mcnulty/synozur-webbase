@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -7,6 +7,7 @@ import {
   Download,
   ExternalLink,
   Image as ImageIcon,
+  Library,
   Plus,
   Save,
   Trash2,
@@ -55,6 +56,8 @@ import {
 import { blockProblems, validateBlocks } from "@/lib/landing-block-validation";
 import {
   landingPagesApi,
+  TOPIC_COLLECTION_TEMPLATE_PARAM,
+  type CollectionItem,
   type LandingPageBlock,
   type LandingPageDto,
   type LandingPageStatus,
@@ -342,7 +345,10 @@ const BLOCK_TEMPLATES: Record<LandingPageBlock["type"], () => LandingPageBlock> 
 
 // Starter layout for a topic collection page: header with image, intro
 // copy, one curated collection section, and a closing call to action.
-function topicCollectionTemplate(title: string): LandingPageBlock[] {
+function topicCollectionTemplate(
+  title: string,
+  items: CollectionItem[] = [],
+): LandingPageBlock[] {
   return [
     {
       type: "hero",
@@ -363,7 +369,7 @@ function topicCollectionTemplate(title: string): LandingPageBlock[] {
       heading: "Resources",
       intro: "",
       layout: "cards",
-      items: [],
+      items,
     },
     {
       type: "cta",
@@ -421,8 +427,63 @@ function BlockPreview({ block }: { block: LandingPageBlock }) {
   }
 }
 
+const LINKED_ITEM_KINDS = new Set<string>([
+  "post",
+  "white_paper",
+  "polaris_episode",
+  "video",
+  "case_study",
+  "application",
+  "model",
+  "collateral",
+]);
+
+// Initial draft for a new page. `?template=topic-collection` starts from the
+// topic collection layout; `&itemKind=…&itemId=…` pre-adds that item to its
+// collection section (used by the item editors' "Topic collections" card).
+function initialDraftFromSearch(search: string): Draft {
+  const params = new URLSearchParams(search);
+  if (params.get("template") !== TOPIC_COLLECTION_TEMPLATE_PARAM) return EMPTY_DRAFT;
+  const itemKind = params.get("itemKind");
+  const itemId = params.get("itemId");
+  const items: CollectionItem[] =
+    itemKind && itemId && LINKED_ITEM_KINDS.has(itemKind)
+      ? [{ kind: itemKind as CollectionItem["kind"], refId: itemId }]
+      : [];
+  const blocks = topicCollectionTemplate("", items);
+  return { ...EMPTY_DRAFT, blocks, blockKeys: blocks.map(() => newKey()) };
+}
+
+// Appends the topic collection template to an existing page. When the page
+// already has a header, the template's own hero is skipped so the page
+// doesn't end up with two.
+function appendTopicCollectionTemplate(d: Draft): Draft {
+  if (d.blocks.length === 0) {
+    const blocks = topicCollectionTemplate(d.title);
+    return { ...d, blocks, blockKeys: blocks.map(() => newKey()) };
+  }
+  const hasHeader = d.blocks.some((b) => b.type === "hero" || b.type === "splitHero");
+  const extra = topicCollectionTemplate(d.title).filter(
+    (b) => !(hasHeader && b.type === "hero"),
+  );
+  return {
+    ...d,
+    blocks: [...d.blocks, ...extra],
+    blockKeys: [...d.blockKeys, ...extra.map(() => newKey())],
+  };
+}
+
 export default function LandingPageEdit({ id }: Props) {
+  const search = useSearch();
+  // Re-mount the new-page editor when its starter query changes (e.g. going
+  // from "New topic collection" to "New landing page") so the draft resets.
+  return <LandingPageEditInner key={id ?? `new:${search}`} id={id} search={search} />;
+}
+
+function LandingPageEditInner({ id, search }: Props & { search: string }) {
   const isNew = !id;
+  const isCollectionStart =
+    isNew && new URLSearchParams(search).get("template") === TOPIC_COLLECTION_TEMPLATE_PARAM;
   const qc = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -442,7 +503,9 @@ export default function LandingPageEdit({ id }: Props) {
   });
   const allServices: ServiceWithSolutions[] = servicesQ.data?.items ?? [];
 
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() =>
+    isNew ? initialDraftFromSearch(search) : EMPTY_DRAFT,
+  );
   const [hydrated, setHydrated] = useState(isNew);
   const [heroPickerOpen, setHeroPickerOpen] = useState(false);
   const [ogPickerOpen, setOgPickerOpen] = useState(false);
@@ -466,7 +529,10 @@ export default function LandingPageEdit({ id }: Props) {
     onSuccess: (row) => {
       toast({ title: "Landing page created" });
       qc.invalidateQueries({ queryKey: ["admin-landing-pages"] });
-      setLocation(`/site-config/landing-pages/${row.id}/edit`);
+      qc.invalidateQueries({ queryKey: ["topic-collection-membership"] });
+      // Replace the /new entry so Back returns to wherever the editor was
+      // opened from (e.g. the item whose card started this collection).
+      setLocation(`/site-config/landing-pages/${row.id}/edit`, { replace: true });
     },
     onError: (e: Error) =>
       toast({
@@ -483,6 +549,7 @@ export default function LandingPageEdit({ id }: Props) {
       qc.invalidateQueries({ queryKey: ["admin-landing-pages"] });
       qc.invalidateQueries({ queryKey: ["admin-landing-page", id] });
       qc.invalidateQueries({ queryKey: ["landing-page", row.slug] });
+      qc.invalidateQueries({ queryKey: ["topic-collection-membership"] });
       // If the slug just changed, the public renderer's cache under the
       // old slug would otherwise serve stale content (or show the page at
       // a URL that should now 404) until the entry naturally expires.
@@ -552,8 +619,13 @@ export default function LandingPageEdit({ id }: Props) {
     });
 
   const title = useMemo(
-    () => (isNew ? "New landing page" : draft.title || "Landing page"),
-    [isNew, draft.title],
+    () =>
+      isNew
+        ? isCollectionStart
+          ? "New topic collection"
+          : "New landing page"
+        : draft.title || "Landing page",
+    [isNew, isCollectionStart, draft.title],
   );
 
   const onExport = async () => {
@@ -701,28 +773,10 @@ export default function LandingPageEdit({ id }: Props) {
             </CardHeader>
             <CardContent className="space-y-4">
               {draft.blocks.length === 0 && (
-                <div className="space-y-3">
-                  <p className="text-sm text-muted-foreground">
-                    No blocks yet. Add a hero, then build up the page below — or
-                    start from the topic collection template.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setDraft((d) => {
-                        const blocks = topicCollectionTemplate(d.title);
-                        return { ...d, blocks, blockKeys: blocks.map(() => newKey()) };
-                      })
-                    }
-                    disabled={!canWrite}
-                    data-testid="button-topic-collection-template"
-                  >
-                    <Plus className="h-3 w-3 mr-1" />
-                    Use topic collection template
-                  </Button>
-                </div>
+                <p className="text-sm text-muted-foreground">
+                  No blocks yet. Add a hero, then build up the page below — or
+                  start from the topic collection template.
+                </p>
               )}
               {draft.blocks.map((block, i) => (
                 <BlockEditor
@@ -736,23 +790,57 @@ export default function LandingPageEdit({ id }: Props) {
                   onMove={(dir) => moveBlock(i, dir)}
                 />
               ))}
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
-                {(Object.keys(BLOCK_TEMPLATES) as LandingPageBlock["type"][]).map(
-                  (t) => (
-                    <Button
-                      key={t}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addBlock(t)}
-                      disabled={!canWrite}
-                      data-testid={`button-add-block-${t}`}
-                    >
-                      <Plus className="h-3 w-3 mr-1" />
-                      {BLOCK_LABELS[t]}
-                    </Button>
-                  ),
-                )}
+              <div className="space-y-3 pt-2 border-t border-border">
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                  <Library className="h-4 w-4 text-primary" />
+                  <span className="mr-auto text-sm">
+                    <span className="font-medium">Topic collections</span>{" "}
+                    <span className="text-muted-foreground">
+                      — a curated set of library items and links.
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => addBlock("collection")}
+                    disabled={!canWrite}
+                    data-testid="button-add-block-collection"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Add topic collection section
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDraft(appendTopicCollectionTemplate)}
+                    disabled={!canWrite}
+                    data-testid="button-topic-collection-template"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    {draft.blocks.length === 0
+                      ? "Use topic collection template"
+                      : "Append topic collection template"}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(BLOCK_TEMPLATES) as LandingPageBlock["type"][])
+                    .filter((t) => t !== "collection")
+                    .map((t) => (
+                      <Button
+                        key={t}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => addBlock(t)}
+                        disabled={!canWrite}
+                        data-testid={`button-add-block-${t}`}
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        {BLOCK_LABELS[t]}
+                      </Button>
+                    ))}
+                </div>
               </div>
             </CardContent>
           </Card>
