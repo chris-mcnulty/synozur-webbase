@@ -387,6 +387,20 @@ export class LandingPageImportConflictError extends LandingPagesApiError {
   }
 }
 
+// Thrown when the server's release preflight finds section types or bundled
+// photos the running code release doesn't have. The message is already
+// plain-language; the lists let the UI name exactly what's missing.
+export class LandingPageImportNeedsReleaseError extends LandingPagesApiError {
+  missingBlockTypes: string[];
+  missingImages: string[];
+  constructor(message: string, missingBlockTypes: string[], missingImages: string[]) {
+    super(message, 422);
+    this.name = "LandingPageImportNeedsReleaseError";
+    this.missingBlockTypes = missingBlockTypes;
+    this.missingImages = missingImages;
+  }
+}
+
 export const topicCollectionsApi = {
   search: (q: string, kind: LinkedCollectionItemKind | "all" = "all") => {
     const params = new URLSearchParams({ q, kind });
@@ -492,6 +506,15 @@ export const landingPagesApi = {
       throw new LandingPageImportConflictError(
         obj["existing"] as LandingPageDto,
         `${res.status} ${detail}`,
+      );
+    }
+    if (obj && obj["code"] === "NEEDS_NEWER_RELEASE") {
+      const strings = (v: unknown) =>
+        Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+      throw new LandingPageImportNeedsReleaseError(
+        detail,
+        strings(obj["missingBlockTypes"]),
+        strings(obj["missingImages"]),
       );
     }
     throw new LandingPagesApiError(`${res.status} ${detail}`, res.status);

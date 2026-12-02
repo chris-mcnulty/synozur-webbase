@@ -27,6 +27,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   landingPagesApi,
   LandingPageImportConflictError,
+  LandingPageImportNeedsReleaseError,
   type LandingPageDto,
   type LandingPageExport,
 } from "@/lib/api-landing-pages";
@@ -100,6 +101,14 @@ export default function AdminLandingPagesList() {
     } catch (err) {
       if (err instanceof LandingPageImportConflictError) {
         setPendingConflict({ payload, existing: err.existing });
+        return;
+      }
+      if (err instanceof LandingPageImportNeedsReleaseError) {
+        toast({
+          title: "This page needs a newer site release",
+          description: err.message,
+          variant: "destructive",
+        });
         return;
       }
       toast({

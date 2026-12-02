@@ -30,6 +30,11 @@ import {
   LINKED_KINDS,
 } from "../lib/topicCollections";
 import { CollectionItemSchema } from "./landingPagesSchema";
+import {
+  createBundledImageProbe,
+  describePreflightFailure,
+  preflightLandingPageImport,
+} from "./landingPageImportPreflight";
 
 const router: IRouter = Router();
 
@@ -609,7 +614,30 @@ router.get("/cms/landing-pages/:id/export", ...adminGuard, async (req, res) => {
   res.send(JSON.stringify(payload, null, 2));
 });
 
+// Resolved once per process: the bundled asset directory doesn't change
+// while the server is running.
+let bundledImageProbe: ReturnType<typeof createBundledImageProbe> | undefined;
+
 router.post("/cms/landing-pages/import", ...adminGuard, async (req, res) => {
+  // Release preflight runs BEFORE the strict schema parse so an export from
+  // a newer environment fails with a plain "needs a newer site release"
+  // message naming the missing section types / bundled photos, rather than
+  // a generic discriminator error (or a save that renders broken images).
+  if (bundledImageProbe === undefined) {
+    bundledImageProbe = createBundledImageProbe();
+    if (!bundledImageProbe) {
+      logger.warn(
+        "landing-page import: public site image directory not found — bundled image check disabled",
+      );
+    }
+  }
+  const preflight = describePreflightFailure(
+    preflightLandingPageImport(req.body, bundledImageProbe),
+  );
+  if (preflight) {
+    res.status(422).json(preflight);
+    return;
+  }
   const parsed = ImportBody.safeParse(req.body);
   if (!parsed.success) {
     res

@@ -7,3 +7,5 @@ New landing-page block types (and bundled /images/* photos) must be live in prod
 **How to apply:** for any release package that uses new block types, the checklist order is: fresh export (backup), code publish, then content import.
 
 Screenshot tool full-page captures do not scroll, so lazy images and framer `whileInView` cards appear blank. For real full-page checks, use Playwright (`@playwright/test` from artifacts/synozur) with executablePath `/repl/tools/bin/chromium` and scroll the page before capturing.
+
+Newer releases refuse such an import early with "This page needs a newer site release", but a production release older than that check only gives a generic error — so never rely on the guard; keep the publish-then-import order.
