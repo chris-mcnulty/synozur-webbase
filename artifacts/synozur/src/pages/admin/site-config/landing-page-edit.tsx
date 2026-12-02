@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Download,
+  ListTree,
   ExternalLink,
   Image as ImageIcon,
   Library,
@@ -45,6 +48,7 @@ import {
   RolesEcosystemFields,
   SplitHeroFields,
 } from "./landing-block-fields";
+import { BlockOutline, blockSummary, moveItem } from "./landing-block-outline";
 import {
   GovernanceDiagramSection,
   ImageDividerSection,
@@ -621,6 +625,47 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
       blockKeys: d.blockKeys.filter((_, i) => i !== index),
     }));
 
+  const moveBlockTo = (from: number, to: number) =>
+    setDraft((d) => ({
+      ...d,
+      blocks: moveItem(d.blocks, from, to),
+      blockKeys: moveItem(d.blockKeys, from, to),
+    }));
+
+  // "Zoom out" controls for long pages: an outline view for reordering and
+  // per-section collapse. Collapse state is keyed by the stable block key so
+  // it survives reordering; it is editor-only and never saved.
+  const [outlineView, setOutlineView] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const blockRefs = useRef(new Map<string, HTMLDivElement>());
+  const toggleCollapsed = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const openBlockFromOutline = (index: number) => {
+    const key = draft.blockKeys[index];
+    if (!key) return;
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    setOutlineView(false);
+    setFocusKey(key);
+  };
+  useEffect(() => {
+    if (!focusKey || outlineView) return;
+    const el = blockRefs.current.get(focusKey);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      setFocusKey(null);
+    }
+  }, [focusKey, outlineView]);
+
   const moveBlock = (index: number, dir: -1 | 1) =>
     setDraft((d) => {
       const target = index + dir;
@@ -782,8 +827,45 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
 
           {/* Blocks */}
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
               <CardTitle>Blocks</CardTitle>
+              {draft.blocks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {!outlineView && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setCollapsed(new Set(draft.blockKeys))}
+                        data-testid="button-collapse-all-blocks"
+                      >
+                        Collapse all
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setCollapsed(new Set())}
+                        data-testid="button-expand-all-blocks"
+                      >
+                        Expand all
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant={outlineView ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOutlineView((v) => !v)}
+                    aria-pressed={outlineView}
+                    data-testid="button-toggle-outline"
+                  >
+                    <ListTree className="mr-1 h-4 w-4" />
+                    {outlineView ? "Back to full editor" : "Outline & reorder"}
+                  </Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               {draft.blocks.length === 0 && (
@@ -792,18 +874,47 @@ function LandingPageEditInner({ id, search }: Props & { search: string }) {
                   start from the topic collection template.
                 </p>
               )}
-              {draft.blocks.map((block, i) => (
-                <BlockEditor
-                  key={draft.blockKeys[i] ?? i}
-                  index={i}
-                  total={draft.blocks.length}
-                  block={block}
-                  disabled={!canWrite}
-                  onChange={(next) => updateBlock(i, next)}
-                  onRemove={() => removeBlock(i)}
-                  onMove={(dir) => moveBlock(i, dir)}
-                />
-              ))}
+              {outlineView ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    Drag rows (or use the arrows) to reorder sections. Changes apply when you save.
+                  </p>
+                  <BlockOutline
+                    blocks={draft.blocks}
+                    keys={draft.blockKeys}
+                    labelFor={blockTypeLabel}
+                    disabled={!canWrite}
+                    onMove={moveBlockTo}
+                    onEdit={openBlockFromOutline}
+                  />
+                </>
+              ) : (
+                draft.blocks.map((block, i) => {
+                  const key = draft.blockKeys[i] ?? String(i);
+                  return (
+                    <div
+                      key={key}
+                      ref={(el) => {
+                        if (el) blockRefs.current.set(key, el);
+                        else blockRefs.current.delete(key);
+                      }}
+                      className="scroll-mt-24"
+                    >
+                      <BlockEditor
+                        index={i}
+                        total={draft.blocks.length}
+                        block={block}
+                        disabled={!canWrite}
+                        collapsed={collapsed.has(key)}
+                        onToggleCollapsed={() => toggleCollapsed(key)}
+                        onChange={(next) => updateBlock(i, next)}
+                        onRemove={() => removeBlock(i)}
+                        onMove={(dir) => moveBlock(i, dir)}
+                      />
+                    </div>
+                  );
+                })
+              )}
               <div className="space-y-3 pt-2 border-t border-border">
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
                   <Library className="h-4 w-4 text-primary" />
@@ -1323,9 +1434,17 @@ interface BlockEditorProps {
   total: number;
   block: LandingPageBlock;
   disabled: boolean;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onChange: (next: LandingPageBlock) => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
+}
+
+function blockTypeLabel(block: LandingPageBlock): string {
+  return block.type === "collection" && block.variant === "insights"
+    ? "Insights collection"
+    : BLOCK_LABELS[block.type];
 }
 
 function BlockEditor({
@@ -1333,6 +1452,8 @@ function BlockEditor({
   total,
   block,
   disabled,
+  collapsed,
+  onToggleCollapsed,
   onChange,
   onRemove,
   onMove,
@@ -1345,14 +1466,28 @@ function BlockEditor({
       data-testid={`block-${index}-${block.type}`}
     >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          data-testid={`button-toggle-block-${index}`}
+        >
+          {collapsed ? (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          )}
           <span className="text-xs font-mono uppercase tracking-wide text-muted-foreground">
             #{index + 1}
           </span>
-          <span className="text-sm font-medium">{block.type === "collection" && block.variant === "insights" ? "Insights collection" : BLOCK_LABELS[block.type]}</span>
-        </div>
-        <div className="flex items-center gap-1">
-          {PREVIEWABLE.has(block.type) && (
+          <span className="shrink-0 text-sm font-medium">{blockTypeLabel(block)}</span>
+          {collapsed && blockSummary(block) && (
+            <span className="min-w-0 truncate text-sm text-muted-foreground">— {blockSummary(block)}</span>
+          )}
+        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {!collapsed && PREVIEWABLE.has(block.type) && (
             <Button
               type="button"
               variant="ghost"
@@ -1401,8 +1536,8 @@ function BlockEditor({
           Needs attention: {problems.join("; ")}
         </p>
       )}
-      <BlockFields block={block} disabled={disabled} onChange={onChange} />
-      {showPreview && PREVIEWABLE.has(block.type) && (
+      {!collapsed && <BlockFields block={block} disabled={disabled} onChange={onChange} />}
+      {!collapsed && showPreview && PREVIEWABLE.has(block.type) && (
         <div className="overflow-hidden rounded-lg border border-border" data-testid={`block-preview-${index}`}>
           <div className="pointer-events-none origin-top-left">
             <BlockPreview block={block} />
