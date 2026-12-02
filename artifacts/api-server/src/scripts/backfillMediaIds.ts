@@ -3,7 +3,7 @@
  * legacy `*_asset_id` integer columns by joining `assets.storage_key` against
  * `media.storage_key`. Run after `pnpm --filter @workspace/db run push` to
  * populate the parallel pointers so the new MediaPickerModal-aware editors
- * see the same picture as the legacy AssetLibraryModal.
+ * see the same picture as the legacy asset pointers.
  *
  * Idempotent: only writes when the *MediaId column is NULL on a row whose
  * *AssetId column is set and a media row with the same storage_key exists.

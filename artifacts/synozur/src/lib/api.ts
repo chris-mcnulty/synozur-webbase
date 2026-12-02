@@ -1,11 +1,9 @@
 import type {
   PublicEvent,
   AdminEvent,
-  Asset,
   EventInput,
   EventSession,
   EventSessionInput,
-  AssetInput,
   ContactFormInput,
   SubscribeFormInput,
   StartFormInput,
@@ -1235,16 +1233,6 @@ export const api = {
     jsonFetch<{ ok: boolean }>(url(`/admin/events/${id}/sync-to-collateral`), {
       method: "POST",
     }),
-  listAssets: (search?: string, category?: string) => {
-    const params = new URLSearchParams();
-    if (search) params.set("search", search);
-    if (category) params.set("category", category);
-    const q = params.toString();
-    return jsonFetch<Asset[]>(url(`/assets${q ? `?${q}` : ""}`));
-  },
-  createAsset: (body: AssetInput) =>
-    jsonFetch<Asset>(url("/assets"), { method: "POST", body: JSON.stringify(body) }),
-  deleteAsset: (id: number) => jsonFetch<void>(url(`/assets/${id}`), { method: "DELETE" }),
   requestUploadUrl: (body: { name: string; size: number; contentType: string }) =>
     jsonFetch<{ uploadURL: string; objectPath: string }>(url("/storage/uploads/request-url"), {
       method: "POST",
