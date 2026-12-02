@@ -8,6 +8,6 @@ export const modules: ModuleMap = {
   "./components/mockups/nav-reorg/Proposed.tsx": () => import("../components/mockups/nav-reorg/Proposed.tsx"),
   "./components/mockups/nav-reorg/ProposedMobile.tsx": () => import("../components/mockups/nav-reorg/ProposedMobile.tsx"),
   "./components/mockups/nav-reorg/ResourcesHub.tsx": () => import("../components/mockups/nav-reorg/ResourcesHub.tsx"),
-  "./components/mockups/proof-redesign/ProofRedesign.tsx": () => import("../components/mockups/proof-redesign/ProofRedesign.tsx"),
-  "./components/mockups/sprint-redesign/SprintRedesign.tsx": () => import("../components/mockups/sprint-redesign/SprintRedesign.tsx")
+  "./components/mockups/sprint-redesign/SprintRedesign.tsx": () => import("../components/mockups/sprint-redesign/SprintRedesign.tsx"),
+  "./components/mockups/proof-redesign/ProofRedesign.tsx": () => import("../components/mockups/proof-redesign/ProofRedesign.tsx")
 };
