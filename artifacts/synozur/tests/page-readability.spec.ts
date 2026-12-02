@@ -29,9 +29,13 @@ async function fixture(page: Page, theme: "light" | "dark") {
         { type: "richText", heading: "Your next steps", bodyHtml: html },
         { type: "cardGrid", heading: "Resources", cards: [
           { code: "R-01", title: "Leadership alignment guide", description: "A short guide to shared priorities.",
-            source: "Synozur", url: "/method" },
+            source: "Synozur", url: "/method", level: "Beginner" },
           { code: "R-02", title: "External reading", description: "An outside perspective.",
-            source: "Example", url: "https://example.test/reading" },
+            source: "Example", url: "https://example.test/reading", level: "Intermediate" },
+          { code: "R-03", title: "Operating model deep dive", description: "Detailed design choices.",
+            source: "Synozur", url: "/method", level: "Advanced" },
+          { code: "R-04", title: "Team workshop kit", description: "Materials for any team.",
+            source: "Synozur", url: "/method", level: "All levels" },
         ] },
         { type: "cta", theme: "light", body: "A heading is optional; your next step is not.",
           buttons: [{ label: "Explore the method", href: "/method" }] },
@@ -110,10 +114,16 @@ for (const mobile of [false, true]) {
             await expectReadable(cta.locator("p"));
             // Resource cards: the "Open" label, title, description and source.
             const cards = page.locator("section").filter({ has: page.getByRole("heading", { name: "Resources" }) }).locator("li");
-            await expect(cards).toHaveCount(2);
-            await cards.last().scrollIntoViewIfNeeded();
-            for (const card of await cards.all()) await expect(card).toHaveCSS("opacity", "1");
-            await expect(page.getByTestId("card-open-label")).toHaveCount(2);
+            await expect(cards).toHaveCount(4);
+            // Cards fade in on first view; on mobile they stack, so visit each one.
+            for (const card of await cards.all()) {
+              await card.scrollIntoViewIfNeeded();
+              await expect(card).toHaveCSS("opacity", "1");
+            }
+            await expect(page.getByTestId("card-open-label")).toHaveCount(4);
+            // Level badges (each known level plus the fallback style) must pass AA.
+            await expect(page.getByTestId("card-level-badge")).toHaveCount(4);
+            await expectReadable(page.getByTestId("card-level-badge"));
             await expectReadable(cards.locator('[data-testid="card-open-label"], h3, p, .justify-between > span:first-child'));
             // Return to the top so the header (hidden on scroll) is clickable again.
             await page.evaluate(() => window.scrollTo(0, 0));

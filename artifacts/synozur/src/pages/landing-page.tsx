@@ -38,12 +38,17 @@ interface Props {
 }
 
 const LEVEL_CLASS_FALLBACK =
-  "bg-zinc-500/10 text-zinc-300 ring-1 ring-inset ring-zinc-400/20";
+  "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 ring-1 ring-inset ring-zinc-400/20";
 
+// Level badges pair a dark text shade for light-theme cards with a light
+// shade for dark-theme cards so both pass WCAG AA on the tinted background.
 const LEVEL_CLASS: Record<string, string> = {
-  Beginner: "bg-emerald-500/10 text-emerald-300 ring-1 ring-inset ring-emerald-400/20",
-  Intermediate: "bg-amber-500/10 text-amber-300 ring-1 ring-inset ring-amber-400/20",
-  Advanced: "bg-fuchsia-500/10 text-fuchsia-300 ring-1 ring-inset ring-fuchsia-400/20",
+  Beginner:
+    "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-400/20",
+  Intermediate:
+    "bg-amber-500/10 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-400/20",
+  Advanced:
+    "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 ring-1 ring-inset ring-fuchsia-400/20",
 };
 
 // Treat anything with an explicit URI scheme (or a protocol-relative `//`
@@ -200,6 +205,7 @@ function CardItem({ card: c, index }: { card: CardGridCard; index: number }) {
         </span>
         {c.level && (
           <span
+            data-testid="card-level-badge"
             className={
               "rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide " +
               (LEVEL_CLASS[c.level] ?? LEVEL_CLASS_FALLBACK)
