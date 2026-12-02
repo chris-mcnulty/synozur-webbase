@@ -8,12 +8,96 @@ const html = `<h2>${heading}</h2>
 <ul><li>Align the leadership team</li><li>Choose the next step</li></ul>
 <ol><li>Review the plan</li></ol><blockquote>Start with shared understanding.</blockquote>`;
 
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const img = (name: string) => ({ url: `https://images.example.test/${name}.png`, alt: `${name} photo` });
+const buttons = [{ label: "Start a conversation", href: "/contact" },
+  { label: "See the method", href: "/method", variant: "secondary" as const }];
+const journeySteps = [
+  { code: "P1", title: "Discover", description: "Understand where the organization stands today." },
+  { title: "Design", description: "Shape a practical roadmap with the leadership team." },
+  { title: "Deliver", description: "Put the plan into action with clear ownership." },
+];
+const collectionItems = (prefix: string) => [
+  { kind: "insight", title: `${prefix} insight`, description: `A ${prefix} article about practical change.`,
+    imageUrl: "", url: "/insights/example", external: false, typeLabel: "Insight" },
+  { kind: "external", title: `${prefix} outside reading`, description: "An external perspective.",
+    imageUrl: "", url: "https://example.test/outside", external: true, typeLabel: "Article" },
+];
+
+// The remaining landing block types (beyond hero, richText, cardGrid and cta),
+// with each theme variant that changes text or surface colors. Gallery
+// collections are left out: their text sits on a photo, which a solid-surface
+// contrast check cannot measure.
+const EXTRA_BLOCKS = [
+  { type: "splitHero", eyebrow: "Split hero eyebrow", title: "Lead a confident transformation with a team that shares the plan",
+    subtitle: "Split hero subtitle about clear priorities.", buttons, image: img("split-hero") },
+  { type: "mediaText", theme: "tint", eyebrow: "Tinted media eyebrow", heading: "Tinted media section",
+    bodyHtml: "<p>Tinted body with a <a href=\"/method\">method link</a>.</p><ul><li>Tinted list item</li></ul>",
+    image: img("media-tint"), imageSide: "left", buttons },
+  { type: "mediaText", theme: "dark", eyebrow: "Dark media eyebrow", heading: "Dark media section",
+    bodyHtml: "<p>Dark body with <strong>bold words</strong>.</p>", image: img("media-dark"), buttons },
+  { type: "mediaText", theme: "light", heading: "Light media section",
+    bodyHtml: "<p>Light body with <em>emphasis</em>.</p>", image: img("media-light"), buttons },
+  { type: "governanceDiagram", eyebrow: "Governance eyebrow", heading: "Governance diagram section",
+    intro: "Governance intro text.", inputs: ["Strategy", "Data"], steps: journeySteps,
+    feedbackLabel: "Feedback loop label", guardrailsLabel: "Guardrails label",
+    guardrails: ["Ethics", "Security", "Privacy", "Compliance"], caption: "Governance caption." },
+  { type: "rolesEcosystem", eyebrow: "Roles eyebrow", heading: "Roles ecosystem section", intro: "Roles intro text.",
+    centerLabel: "Center label", centerDescription: "Center description.",
+    roles: journeySteps.map((s) => ({ title: `${s.title} role`, description: s.description })), caption: "Roles caption." },
+  { type: "methodJourney", theme: "dark", eyebrow: "Dark journey eyebrow", heading: "Dark journey section",
+    intro: "Dark journey intro.", steps: journeySteps, throughline: "Dark journey throughline." },
+  { type: "methodJourney", theme: "light", eyebrow: "Light journey eyebrow", heading: "Light journey section",
+    intro: "Light journey intro.", steps: journeySteps, throughline: "Light journey throughline." },
+  { type: "imageDivider", image: img("divider"), height: "sm", caption: "Image divider caption." },
+  { type: "image", url: "https://images.example.test/figure.png", alt: "Figure", caption: "Image block caption." },
+  { type: "faq", heading: "FAQ section", items: [{ q: "FAQ question?", a: "FAQ answer text." }] },
+  { type: "collection", key: "cards-fixture", heading: "Card collection section", intro: "Card collection intro.",
+    layout: "cards", items: [], resolvedItems: collectionItems("Card") },
+  { type: "collection", key: "list-fixture", heading: "List collection section", intro: "List collection intro.",
+    layout: "list", items: [], resolvedItems: collectionItems("List") },
+];
+// Text that identifies the section (or figure) each extra block renders.
+const SECTION_MARKERS = [
+  "Split hero eyebrow", "Tinted media section", "Dark media section", "Light media section",
+  "Governance diagram section", "Roles ecosystem section", "Dark journey section", "Light journey section",
+  "Image divider caption.", "Image block caption.", "FAQ section", "Card collection section", "List collection section",
+];
+
+/** Check every visible element that directly holds text in the section. */
+async function expectSectionReadable(page: Page, marker: string) {
+  const section = page.locator("main section, main figure").filter({ hasText: marker }).last();
+  await section.scrollIntoViewIfNeeded();
+  // Revealed items fade in; measure them only once fully shown.
+  for (const item of await section.locator("li[style*='opacity']").all()) {
+    await item.scrollIntoViewIfNeeded();
+    await expect(item).toHaveCSS("opacity", "1");
+  }
+  const count = await section.evaluate((root) => {
+    root.querySelectorAll("[data-readability-probe]").forEach((el) => el.removeAttribute("data-readability-probe"));
+    let n = 0;
+    for (const el of [root, ...root.querySelectorAll("*")]) {
+      const ownText = [...el.childNodes].some((c) => c.nodeType === Node.TEXT_NODE && c.textContent!.trim());
+      const style = getComputedStyle(el);
+      if (!ownText || style.visibility === "hidden" || el.getClientRects().length === 0) continue;
+      el.setAttribute("data-readability-probe", "");
+      n++;
+    }
+    return n;
+  });
+  expect(count, `text found in "${marker}"`).toBeGreaterThan(0);
+  await expectReadable(section.locator("[data-readability-probe]"));
+}
+
 async function fixture(page: Page, theme: "light" | "dark") {
   const forbidden: string[] = [];
   await page.addInitScript((theme) => localStorage.setItem("synozur-theme", theme), theme);
   // No real calendar is loaded, and no API request can escape to live data.
   await page.route("https://calendar.example.test/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<p>Inert calendar fixture</p>" }));
+  await page.route("https://images.example.test/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: PIXEL }));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -39,6 +123,7 @@ async function fixture(page: Page, theme: "light" | "dark") {
         ] },
         { type: "cta", theme: "light", body: "A heading is optional; your next step is not.",
           buttons: [{ label: "Explore the method", href: "/method" }] },
+        ...EXTRA_BLOCKS,
       ],
     };
     if (path === "/api/bookings/readability-fixture") json = {
@@ -51,9 +136,9 @@ async function fixture(page: Page, theme: "light" | "dark") {
   return () => expect(forbidden, "No writes, appointment creation, or Graph requests").toEqual([]);
 }
 
-async function assertLayout(page: Page, mobile: boolean) {
+async function assertLayout(page: Page, mobile: boolean, expectedHeadings: number) {
   const headings = page.locator("main h1, main .prose h2");
-  expect(await headings.count()).toBe(2);
+  expect(await headings.count()).toBe(expectedHeadings);
   for (const heading of await headings.all()) {
     await expect(heading).toBeVisible();
     const bounds = await heading.evaluate((el) => {
@@ -88,7 +173,9 @@ for (const mobile of [false, true]) {
         await page.setViewportSize(mobile ? { width: 375, height: 812 } : { width: 1440, height: 1000 });
         const assertSafe = await fixture(page, initial);
         await page.goto(kind === "landing" ? "/readability-fixture" : "/start/readability-fixture");
-        const prose = page.locator("main .prose");
+        // The first prose block is the richText (or booking description);
+        // a mediaText section further down the landing fixture has its own.
+        const prose = page.locator("main .prose").first();
         await expect(prose).toBeVisible();
         await expect(prose.locator("p")).toHaveCount(2);
         await expect(prose.locator("li")).toHaveCount(3);
@@ -105,7 +192,7 @@ for (const mobile of [false, true]) {
           await page.waitForTimeout(350);
           await expectReadable(prose.locator("h2, p, strong, em, a, li, blockquote"));
           colors.push((await contrastSamples(prose.locator("p").first()))[0].color);
-          await assertLayout(page, mobile);
+          await assertLayout(page, mobile, kind === "landing" ? 3 : 2);
           await expect(prose).toHaveJSProperty("innerHTML", content);
           if (kind === "landing") {
             const cta = page.locator("section").filter({ hasText: "A heading is optional;" });
@@ -125,6 +212,8 @@ for (const mobile of [false, true]) {
             await expect(page.getByTestId("card-level-badge")).toHaveCount(4);
             await expectReadable(page.getByTestId("card-level-badge"));
             await expectReadable(cards.locator('[data-testid="card-open-label"], h3, p, .justify-between > span:first-child'));
+            // Every other block type: all visible text in each section.
+            for (const marker of SECTION_MARKERS) await expectSectionReadable(page, marker);
             // Return to the top so the header (hidden on scroll) is clickable again.
             await page.evaluate(() => window.scrollTo(0, 0));
             await page.waitForTimeout(350);

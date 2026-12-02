@@ -25,17 +25,27 @@ export async function contrastSamples(locator: Locator) {
       const ancestors: Element[] = [];
       for (let node: Element | null = element; node; node = node.parentElement) ancestors.unshift(node);
       let background = [255, 255, 255, 1];
+      // An element with opacity < 1 composites its whole subtree over what
+      // lies beneath it; remember that backdrop so text and surface can be
+      // blended back onto it once the solid layers are resolved.
+      const groups: { opacity: number; backdrop: number[] }[] = [];
       for (const ancestor of ancestors) {
         const style = getComputedStyle(ancestor);
         // These fixture surfaces are solid. Fail rather than pretend a gradient
-        // or opacity layer has been measured accurately.
-        if (style.backgroundImage !== "none" || style.opacity !== "1") {
+        // has been measured accurately.
+        if (style.backgroundImage !== "none") {
           throw new Error(`Unsupported contrast surface: ${ancestor.tagName}`);
         }
+        const opacity = Number(style.opacity);
+        if (opacity < 1) groups.push({ opacity, backdrop: background });
         background = over(rgba(style.backgroundColor), background);
       }
       const style = getComputedStyle(element);
-      const foreground = over(rgba(style.color), background);
+      let foreground = over(rgba(style.color), background);
+      for (const { opacity, backdrop } of groups.reverse()) {
+        foreground = over([...foreground.slice(0, 3), opacity], backdrop);
+        background = over([...background.slice(0, 3), opacity], backdrop);
+      }
       const a = luminance(foreground), b = luminance(background);
       return {
         text: element.textContent,

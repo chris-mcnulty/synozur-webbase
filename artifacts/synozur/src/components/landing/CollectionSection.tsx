@@ -77,6 +77,8 @@ function reveal(index: number) {
   } as const;
 }
 
+// Brand violet is AA on light cards but ~3:1 on dark cards, so text labels
+// use a lighter violet in dark mode (matching the resource-card "Open" label).
 function CardsLayout({ items }: { items: ResolvedCollectionItem[] }) {
   return (
     <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -90,7 +92,7 @@ function CardsLayout({ items }: { items: ResolvedCollectionItem[] }) {
               <Thumb item={item} className="h-full w-full" />
             </div>
             <div className="flex flex-1 flex-col p-6">
-              <span className="mb-2 text-[11px] font-medium uppercase tracking-widest text-primary">
+              <span className="mb-2 text-[11px] font-medium uppercase tracking-widest text-primary dark:text-violet-300">
                 {item.typeLabel}
               </span>
               <h3 className="mb-2 text-lg font-semibold leading-snug">{item.title}</h3>
@@ -99,7 +101,7 @@ function CardsLayout({ items }: { items: ResolvedCollectionItem[] }) {
                   {item.description}
                 </p>
               )}
-              <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary">
+              <span className="mt-auto inline-flex items-center gap-1 text-sm font-medium text-primary dark:text-violet-300">
                 {item.external ? "Visit" : "Read more"}
                 <Arrow external={item.external} />
               </span>
@@ -151,7 +153,7 @@ function ListLayout({ items }: { items: ResolvedCollectionItem[] }) {
               <Thumb item={item} className="h-full w-full" />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[11px] font-medium uppercase tracking-widest text-primary">
+              <span className="text-[11px] font-medium uppercase tracking-widest text-primary dark:text-violet-300">
                 {item.typeLabel}
               </span>
               <h3 className="mt-1 text-base font-semibold leading-snug sm:text-lg">{item.title}</h3>
