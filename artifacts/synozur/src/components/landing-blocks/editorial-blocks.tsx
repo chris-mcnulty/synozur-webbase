@@ -32,7 +32,12 @@ function Eyebrow({ text, dark }: { text?: string | null; dark?: boolean }) {
 export function SplitHeroSection(block: SplitHeroBlock) {
   return (
     <section className="relative overflow-hidden bg-[#0B0B1A] text-white">
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-full nebula-gradient opacity-[0.14] lg:w-1/2" aria-hidden />
+      {/* Full-width glow that fades out toward the photo, so there is no
+          hard edge (a half-width panel read as a stray box behind the text). */}
+      <div
+        className="pointer-events-none absolute inset-0 nebula-gradient opacity-[0.14] [mask-image:linear-gradient(to_bottom,black_55%,transparent)] lg:[mask-image:linear-gradient(to_right,black_25%,transparent_70%)]"
+        aria-hidden
+      />
       <div className="container relative z-10 mx-auto max-w-7xl px-4 pb-12 pt-28 md:pt-32 lg:pb-20 lg:pt-40">
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14">
           <div className="min-w-0">
