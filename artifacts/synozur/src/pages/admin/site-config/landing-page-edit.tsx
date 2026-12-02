@@ -433,6 +433,7 @@ export default function LandingPageEdit({ id }: Props) {
     queryKey: ["admin-landing-page", id],
     queryFn: () => landingPagesApi.getAdmin(id as string),
     enabled: !isNew,
+    refetchOnMount: "always",
   });
 
   const servicesQ = useQuery({
@@ -451,11 +452,14 @@ export default function LandingPageEdit({ id }: Props) {
   const availableSolutions = selectedService?.solutions ?? [];
 
   useEffect(() => {
-    if (existingQ.data && !hydrated) {
+    // Hydrate only from a fetch made after this editor opened. A cached copy
+    // can predate an import or another admin's save, and saving it would
+    // silently overwrite the newer content.
+    if (existingQ.data && existingQ.isFetchedAfterMount && !hydrated) {
       setDraft(toDraft(existingQ.data));
       setHydrated(true);
     }
-  }, [existingQ.data, hydrated]);
+  }, [existingQ.data, existingQ.isFetchedAfterMount, hydrated]);
 
   const createMut = useMutation({
     mutationFn: () => landingPagesApi.create(draftToInput(draft)),
@@ -577,7 +581,7 @@ export default function LandingPageEdit({ id }: Props) {
     }
   };
 
-  if (!isNew && existingQ.isLoading) {
+  if (!isNew && (existingQ.isLoading || (!hydrated && !existingQ.isError))) {
     return (
       <AdminLayout title="Landing page" crumbs={[{ label: "Admin", href: "/" }]}>
         <div className="text-muted-foreground">Loading…</div>

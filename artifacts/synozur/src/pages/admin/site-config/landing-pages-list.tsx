@@ -94,6 +94,9 @@ export default function AdminLandingPagesList() {
       });
       qc.invalidateQueries({ queryKey: LIST_KEY });
       qc.invalidateQueries({ queryKey: ["landing-page", result.page.slug] });
+      // Drop any cached editor copy so the editor can't show (and re-save)
+      // the pre-import blocks.
+      qc.removeQueries({ queryKey: ["admin-landing-page", result.page.id] });
       setPendingConflict(null);
       // Drop the operator straight into the editor so they can verify the
       // result without having to hunt the row down in the list.
