@@ -27,6 +27,12 @@ async function fixture(page: Page, theme: "light" | "dark") {
       blocks: [
         { type: "hero", title: heading, theme: "nebula" },
         { type: "richText", heading: "Your next steps", bodyHtml: html },
+        { type: "cardGrid", heading: "Resources", cards: [
+          { code: "R-01", title: "Leadership alignment guide", description: "A short guide to shared priorities.",
+            source: "Synozur", url: "/method" },
+          { code: "R-02", title: "External reading", description: "An outside perspective.",
+            source: "Example", url: "https://example.test/reading" },
+        ] },
         { type: "cta", theme: "light", body: "A heading is optional; your next step is not.",
           buttons: [{ label: "Explore the method", href: "/method" }] },
       ],
@@ -102,6 +108,16 @@ for (const mobile of [false, true]) {
             await expect(cta.locator("h2")).toHaveCount(0);
             await expect(cta.getByRole("link", { name: "Explore the method" })).toHaveAttribute("href", "/method");
             await expectReadable(cta.locator("p"));
+            // Resource cards: the "Open" label, title, description and source.
+            const cards = page.locator("section").filter({ has: page.getByRole("heading", { name: "Resources" }) }).locator("li");
+            await expect(cards).toHaveCount(2);
+            await cards.last().scrollIntoViewIfNeeded();
+            for (const card of await cards.all()) await expect(card).toHaveCSS("opacity", "1");
+            await expect(page.getByTestId("card-open-label")).toHaveCount(2);
+            await expectReadable(cards.locator('[data-testid="card-open-label"], h3, p, .justify-between > span:first-child'));
+            // Return to the top so the header (hidden on scroll) is clickable again.
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.waitForTimeout(350);
           } else {
             await expect(page.getByTestId("booking-embed").locator("iframe")).toHaveAttribute("src", "https://calendar.example.test/inert");
           }

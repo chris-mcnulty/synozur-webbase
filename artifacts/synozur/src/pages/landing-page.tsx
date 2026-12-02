@@ -215,8 +215,12 @@ function CardItem({ card: c, index }: { card: CardGridCard; index: number }) {
       )}
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">{c.source ?? ""}</span>
+        {/* Brand violet is AA on light cards but ~3:1 on dark cards; use a lighter violet in dark mode. */}
         {c.url && (
-          <span className="inline-flex items-center gap-1 font-medium text-primary group-hover:gap-1.5 transition-all">
+          <span
+            data-testid="card-open-label"
+            className="inline-flex items-center gap-1 font-medium text-primary dark:text-violet-300 group-hover:gap-1.5 transition-all"
+          >
             Open
             {isExternal(c.url) ? (
               <ExternalLink className="h-3 w-3" />
