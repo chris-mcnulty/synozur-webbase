@@ -199,6 +199,9 @@ const SOCIAL_BOT_PATTERNS = [
   /Discordbot/i,
   /TelegramBot/i,
   /WhatsApp/i,
+  // Microsoft Teams / Skype link unfurls, and the newer Outlook/Teams previewer.
+  /SkypeUriPreview/i,
+  /MicrosoftPreview/i,
   /Pinterest/i,
   /Applebot/i,
   /redditbot/i,
