@@ -14,6 +14,7 @@ import {
   loadImageJpeg,
   mapWithConcurrency,
   storageSourceFor,
+  suggestOnUpload,
 } from "./mediaAiSuggest";
 import { activeVisionProvider } from "./imageVision";
 
@@ -221,4 +222,55 @@ test("backfillOne reports model failures without saving", async () => {
   });
   assert.equal(r.outcome, "failed");
   assert.equal(r.reason, "boom");
+});
+
+test("suggestOnUpload does nothing when no vision provider is configured", async () => {
+  const row = await insertRow("Image: Slide3");
+  let called = false;
+  const p = suggestOnUpload(row, {
+    configured: false,
+    suggest: async () => {
+      called = true;
+      return fake();
+    },
+  });
+  assert.equal(p, null);
+  assert.equal(called, false);
+});
+
+test("suggestOnUpload skips non-images and editor-written titles", async () => {
+  const quiet = { info: () => {}, warn: () => {} };
+  assert.equal(
+    suggestOnUpload({ id: "x", mime: "application/pdf", altText: "Document: a", originalName: "a.pdf" }, { configured: true, log: quiet }),
+    null,
+  );
+  const row = await insertRow("Our team at the Seattle offsite");
+  assert.equal(suggestOnUpload(row, { configured: true, suggest: fake, log: quiet }), null);
+});
+
+test("suggestOnUpload fills a fresh upload's placeholder title and tags", async () => {
+  const quiet = { info: () => {}, warn: () => {} };
+  const row = await insertRow("Image: Slide3");
+  const r = await suggestOnUpload(row, { configured: true, suggest: fake, log: quiet });
+  assert.equal(r?.outcome, "updated");
+  const saved = await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, row.id) });
+  assert.equal(saved?.altText, "Minneapolis skyline at dusk");
+  assert.deepEqual(saved?.tags, ["minneapolis", "skyline", "city"]);
+});
+
+test("suggestOnUpload keeps a rename made before the suggestion arrives", async () => {
+  const quiet = { info: () => {}, warn: () => {} };
+  const row = await insertRow("Image: Slide3");
+  const r = await suggestOnUpload(row, {
+    configured: true,
+    log: quiet,
+    suggest: async () => {
+      await db.update(mediaTable).set({ altText: "Editor's title" }).where(eq(mediaTable.id, row.id));
+      return fake();
+    },
+  });
+  assert.equal(r?.outcome, "skipped");
+  const saved = await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, row.id) });
+  assert.equal(saved?.altText, "Editor's title");
+  assert.deepEqual(saved?.tags, []);
 });

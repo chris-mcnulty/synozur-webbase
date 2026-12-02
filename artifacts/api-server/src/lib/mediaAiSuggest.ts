@@ -7,7 +7,8 @@ import sharp from "sharp";
 import { and, eq, like, or, sql } from "drizzle-orm";
 import { db, mediaTable, type Media } from "@workspace/db";
 import type { ImageSuggestion } from "./foundryVision";
-import { suggestTitleAndTags } from "./imageVision";
+import { activeVisionProvider, suggestTitleAndTags } from "./imageVision";
+import { logger } from "./logger";
 
 export const SUGGEST_IMAGE_WIDTH = 1024;
 
@@ -206,4 +207,51 @@ export async function mapWithConcurrency<T, R>(
   });
   await Promise.all(workers);
   return results;
+}
+
+// ---------------------------------------------------------------------------
+// Upload-time suggestion
+// ---------------------------------------------------------------------------
+
+/**
+ * Fire-and-forget suggestion for a freshly registered upload. Runs only when
+ * an AI vision provider is configured and the row is a raster image whose
+ * title is still a placeholder; otherwise it does nothing and returns null.
+ * Saving goes through `backfillOne`, so a title or tags the editor sets while
+ * the model is running are never overwritten. Never throws — failures are
+ * logged. The returned promise exists for tests; callers needn't await it.
+ */
+export function suggestOnUpload(
+  row: Pick<Media, "id" | "mime" | "altText" | "originalName">,
+  opts: {
+    configured?: boolean;
+    suggest?: (row: Media) => Promise<ImageSuggestion>;
+    log?: { info: (obj: object, msg: string) => void; warn: (obj: object, msg: string) => void };
+  } = {},
+): Promise<BulkItemResult> | null {
+  const configured = opts.configured ?? activeVisionProvider() !== null;
+  if (!configured) return null;
+  if (!isImageMedia(row) || !isPlaceholderTitle(row)) return null;
+  const log = opts.log ?? logger;
+  return backfillOne(row.id, opts.suggest).then(
+    (result) => {
+      if (result.outcome === "failed") {
+        log.warn({ mediaId: row.id, reason: result.reason }, "upload AI title/tag suggestion failed");
+      } else {
+        log.info(
+          { mediaId: row.id, outcome: result.outcome, reason: result.reason },
+          "upload AI title/tag suggestion finished",
+        );
+      }
+      return result;
+    },
+    (err: unknown) => {
+      log.warn({ err, mediaId: row.id }, "upload AI title/tag suggestion crashed");
+      return {
+        id: row.id,
+        outcome: "failed" as const,
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    },
+  );
 }

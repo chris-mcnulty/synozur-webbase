@@ -13,6 +13,7 @@ import {
   listPlaceholderImageIds,
   mapWithConcurrency,
   suggestForMedia,
+  suggestOnUpload,
 } from "../../lib/mediaAiSuggest";
 
 const router: IRouter = Router();
@@ -155,6 +156,9 @@ router.post(
       })
       .returning();
     res.status(201).json(row);
+    // Replace the "Image: <file name>" placeholder with an AI title/tags in
+    // the background; skipped if the editor renames it first.
+    suggestOnUpload(row, { log: req.log });
   },
 );
 
