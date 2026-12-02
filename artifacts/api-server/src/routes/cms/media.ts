@@ -6,6 +6,14 @@ import { requireAuth, requireRole } from "../../middlewares/auth";
 import { ObjectStorageService } from "../../lib/objectStorage";
 import { audit } from "../../lib/audit";
 import { consumeSpeUpload } from "../../lib/storage/spe/uploadCache";
+import { activeVisionProvider, PROVIDER_LABELS } from "../../lib/imageVision";
+import {
+  backfillOne,
+  isImageMedia,
+  listPlaceholderImageIds,
+  mapWithConcurrency,
+  suggestForMedia,
+} from "../../lib/mediaAiSuggest";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -216,6 +224,120 @@ router.patch(
       entityId: row.id,
     });
     res.json(row);
+  },
+);
+
+// ---------------------------------------------------------------------------
+// AI-suggested titles & tags. Microsoft Foundry when configured; otherwise
+// the owner-approved Replit Anthropic integration. The provider in use is
+// returned by /status and shown in the UI. With neither configured these
+// endpoints report 503 and the UI disables the action.
+// ---------------------------------------------------------------------------
+
+function visionStatus() {
+  const provider = activeVisionProvider();
+  return provider
+    ? { configured: true, provider: PROVIDER_LABELS[provider], message: null as string | null }
+    : {
+        configured: false,
+        provider: PROVIDER_LABELS.foundry,
+        message: "AI suggestions need Microsoft Foundry to be configured.",
+      };
+}
+
+router.get("/cms/media/ai-suggest/status", requireAuth, (_req, res) => {
+  res.json(visionStatus());
+});
+
+router.post(
+  "/cms/media/:id/suggest",
+  requireAuth,
+  requireRole("admin", "editor", "author", "contributor"),
+  async (req, res) => {
+    const status = visionStatus();
+    if (!status.configured) {
+      res.status(503).json({ error: status.message });
+      return;
+    }
+    const row = await db.query.mediaTable.findFirst({
+      where: eq(mediaTable.id, String(req.params.id)),
+    });
+    if (!row) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (!isImageMedia(row)) {
+      res.status(422).json({ error: "AI suggestions are only available for raster images." });
+      return;
+    }
+    try {
+      const suggestion = await suggestForMedia(row);
+      res.json(suggestion);
+    } catch (err) {
+      req.log.warn({ err, mediaId: row.id }, "AI title/tag suggestion failed");
+      res.status(502).json({
+        error: `Could not get a suggestion: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  },
+);
+
+router.get(
+  "/cms/media/ai-suggest/candidates",
+  requireAuth,
+  requireRole("admin"),
+  async (_req, res) => {
+    const ids = await listPlaceholderImageIds();
+    res.json({ ids, total: ids.length });
+  },
+);
+
+const BulkSuggestBody = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(25),
+});
+
+const BULK_SUGGEST_CONCURRENCY = 3;
+
+router.post(
+  "/cms/media/ai-suggest/bulk",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res) => {
+    const status = visionStatus();
+    if (!status.configured) {
+      res.status(503).json({ error: status.message });
+      return;
+    }
+    const parsed = BulkSuggestBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+      return;
+    }
+    const ids = [...new Set(parsed.data.ids)];
+    const results = await mapWithConcurrency(ids, BULK_SUGGEST_CONCURRENCY, (id) =>
+      backfillOne(id),
+    );
+    const count = (o: string) => results.filter((r) => r.outcome === o).length;
+    const summary = {
+      updated: count("updated"),
+      skipped: count("skipped"),
+      failed: count("failed"),
+      results,
+    };
+    if (summary.updated > 0) {
+      await audit({
+        actorId: req.authedUser!.id,
+        action: "media.ai_suggest_bulk",
+        entity: "media",
+        entityId: ids[0] ?? "",
+        diff: {
+          updated: results.filter((r) => r.outcome === "updated").map((r) => r.id),
+          skipped: summary.skipped,
+          failed: summary.failed,
+        },
+      });
+    }
+    res.json(summary);
   },
 );
 

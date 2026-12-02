@@ -28,6 +28,7 @@
     "backfill:media-categories": "tsx src/scripts/backfillMediaCategories.ts",
     "backfill:post-body-html": "tsx src/scripts/backfillPostBodyHtml.ts",
     "backfill:media-document-names": "tsx src/scripts/backfillMediaDocumentNames.ts",
+    "test:media-ai-suggest": "node --import tsx --test src/lib/mediaAiSuggest.test.ts",
     "test:media-document-names": "node --import tsx --test src/lib/mediaDocumentNames.test.ts",
     "backfill:image-content-types": "tsx src/scripts/backfillImageContentTypes.ts",
     "backfill:event-seo-descriptions": "tsx src/scripts/backfillEventSeoDescriptions.ts",

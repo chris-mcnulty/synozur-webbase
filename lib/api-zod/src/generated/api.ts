@@ -2270,6 +2270,62 @@ export const BulkSetMediaCategoryResponse = zod.object({
 });
 
 /**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+export const GetMediaAiSuggestStatusResponse = zod.object({
+  configured: zod.boolean(),
+  provider: zod.string(),
+  message: zod.string().nullish(),
+});
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+export const ListMediaAiSuggestCandidatesResponse = zod.object({
+  ids: zod.array(zod.string()),
+  total: zod.number(),
+});
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const bulkSuggestMediaTitlesBodyIdsMax = 25;
+
+export const BulkSuggestMediaTitlesBody = zod.object({
+  ids: zod
+    .array(zod.string().uuid())
+    .min(1)
+    .max(bulkSuggestMediaTitlesBodyIdsMax),
+});
+
+export const BulkSuggestMediaTitlesResponse = zod.object({
+  updated: zod.number(),
+  skipped: zod.number(),
+  failed: zod.number(),
+  results: zod.array(
+    zod.object({
+      id: zod.string(),
+      outcome: zod.enum(["updated", "skipped", "failed"]),
+      reason: zod.string().optional(),
+      title: zod.string().optional(),
+      tags: zod.array(zod.string()).optional(),
+    }),
+  ),
+});
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const SuggestCmsMediaTitleParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const SuggestCmsMediaTitleResponse = zod.object({
+  title: zod.string(),
+  tags: zod.array(zod.string()),
+});
+
+/**
  * @summary Update editable metadata for a media item
  */
 export const UpdateCmsMediaParams = zod.object({

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ObjectUploader } from "@workspace/object-storage-web";
 import {
@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ZoomIn,
   X,
+  Sparkles,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,10 @@ import { formatBytes } from "@/lib/asset-kind";
 import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
 import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
 import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
+import {
+  BulkAiTitlesDialog,
+  SuggestTitleTagsButton,
+} from "@/components/admin/MediaAiSuggest";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
 import {
   useListAssetCategories,
@@ -92,6 +97,18 @@ export default function AssetsLibrary() {
   const [uploadCategoryId, setUploadCategoryId] = useState<string | null>(null);
   const [lightboxItem, setLightboxItem] = useState<LibraryAssetItem | null>(null);
   const [copiedLightbox, setCopiedLightbox] = useState(false);
+  const [bulkAiOpen, setBulkAiOpen] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [tagsDraft, setTagsDraft] = useState<string[]>([]);
+  const [savingDetail, setSavingDetail] = useState(false);
+  const lightboxIdRef = useRef<string | null>(null);
+  lightboxIdRef.current = lightboxItem?.id ?? null;
+
+  useEffect(() => {
+    if (!lightboxItem) return;
+    setTitleDraft(lightboxItem.altText ?? "");
+    setTagsDraft(lightboxItem.tags ?? []);
+  }, [lightboxItem]);
 
   const invalidate = () =>
     qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
@@ -209,6 +226,33 @@ export default function AssetsLibrary() {
     }
   };
 
+  const handleSaveLightbox = async () => {
+    if (!lightboxItem || lightboxItem.source !== "media") return;
+    const title = titleDraft.trim();
+    if (!title) return;
+    const titleChanged = title !== (lightboxItem.altText ?? "");
+    const tagsChanged =
+      tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+    if (!titleChanged && !tagsChanged) return;
+    setSavingDetail(true);
+    try {
+      const row = await updateMedia.mutateAsync({
+        id: lightboxItem.id,
+        data: {
+          ...(titleChanged ? { altText: title } : {}),
+          ...(tagsChanged ? { tags: tagsDraft } : {}),
+        },
+      });
+      setLightboxItem({ ...lightboxItem, altText: row.altText, tags: row.tags ?? [] });
+      toast({ title: "Saved", description: mediaDisplayName(row) });
+      await invalidate();
+    } catch {
+      // onError toast already shown
+    } finally {
+      setSavingDetail(false);
+    }
+  };
+
   const handleCopyLightboxUrl = () => {
     if (!lightboxItem) return;
     const url = absoluteItemUrl(lightboxItem);
@@ -224,6 +268,15 @@ export default function AssetsLibrary() {
       crumbs={[{ label: "Admin", href: "/" }, { label: "Library" }, { label: "Assets" }]}
       actions={
         <>
+          {access?.isAdmin ? (
+            <Button
+              variant="outline"
+              onClick={() => setBulkAiOpen(true)}
+              data-testid="button-bulk-ai-titles"
+            >
+              <Sparkles className="h-4 w-4 mr-1" /> AI titles for untitled images
+            </Button>
+          ) : null}
           {access?.isAdmin ? (
             <Button
               variant="outline"
@@ -397,6 +450,7 @@ export default function AssetsLibrary() {
       )}
 
       <AssetCategoriesModal open={catsModalOpen} onClose={() => setCatsModalOpen(false)} />
+      <BulkAiTitlesDialog open={bulkAiOpen} onClose={() => setBulkAiOpen(false)} />
 
       {/* Lightbox */}
       <Dialog open={!!lightboxItem} onOpenChange={(o) => !o && setLightboxItem(null)}>
@@ -451,6 +505,67 @@ export default function AssetsLibrary() {
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
+                  {isImage && lightboxItem.source === "media" && !!access?.isEditorOrAbove && (() => {
+                    const titleChanged = titleDraft.trim() !== (lightboxItem.altText ?? "");
+                    const tagsChanged =
+                      tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+                    const dirty = titleChanged || tagsChanged;
+                    return (
+                      <div className="space-y-2 rounded-md border border-border p-3">
+                        <div className="flex items-center gap-2">
+                          <label
+                            htmlFor="asset-lightbox-title"
+                            className="text-xs font-medium text-muted-foreground w-12"
+                          >
+                            Title
+                          </label>
+                          <Input
+                            id="asset-lightbox-title"
+                            value={titleDraft}
+                            onChange={(e) => setTitleDraft(e.target.value)}
+                            placeholder="Describe the image (also used as alt text)"
+                            className="h-8 text-sm"
+                            data-testid="input-asset-lightbox-title"
+                          />
+                          {isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-amber-500">
+                              <AlertTriangle className="h-3 w-3" /> Needs a title
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-xs font-medium text-muted-foreground w-12 pt-1.5">Tags</span>
+                          <div className="flex-1">
+                            <MediaTagEditor
+                              tags={tagsDraft}
+                              onChange={setTagsDraft}
+                              testIdPrefix="asset-lightbox-tag"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <SuggestTitleTagsButton
+                            mediaId={lightboxItem.id}
+                            disabled={savingDetail}
+                            onSuggestion={({ title, tags }, id) => {
+                              if (lightboxIdRef.current !== id) return;
+                              setTitleDraft(title);
+                              if (tags.length) setTagsDraft(tags);
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            disabled={!dirty || !titleDraft.trim() || savingDetail}
+                            onClick={handleSaveLightbox}
+                            data-testid="button-asset-lightbox-save"
+                          >
+                            {savingDetail && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
+                            Save changes
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="flex items-center gap-2">
                     <Input
                       readOnly
@@ -515,6 +630,10 @@ function AssetCard({
   const [state, setState] = useState<SaveState>("idle");
   const altNeedsReview = isImage && isPlaceholderTitle({ altText: alt, originalName: item.originalName });
   const name = displayName(item);
+  // Pick up titles saved elsewhere (detail view, AI bulk run).
+  useEffect(() => {
+    setAlt(item.altText ?? "");
+  }, [item.altText]);
   const [tags, setTags] = useState<string[]>(item.tags ?? []);
   useEffect(() => {
     setTags(item.tags ?? []);

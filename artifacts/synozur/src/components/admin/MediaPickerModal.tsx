@@ -43,6 +43,7 @@ import {
 import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
 import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
 import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
+import { SuggestTitleTagsButton } from "@/components/admin/MediaAiSuggest";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
@@ -115,6 +116,10 @@ export function MediaPickerModal({
   const [titleDraft, setTitleDraft] = useState("");
   const [tagsDraft, setTagsDraft] = useState<string[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Id of the image open in the detail view; AI suggestions for any other
+  // image are ignored.
+  const lightboxIdRef = useRef<string | null>(null);
+  lightboxIdRef.current = lightboxItem?.id ?? null;
   const qc = useQueryClient();
   const { toast } = useToast();
 
@@ -646,7 +651,20 @@ export function MediaPickerModal({
                   tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
                 const dirty = titleChanged || tagsChanged;
                 return (
-                  <div className="flex justify-end">
+                  <div className="flex items-start justify-between gap-2">
+                    {(lightboxItem.mime ?? "").startsWith("image/") ? (
+                      <SuggestTitleTagsButton
+                        mediaId={lightboxItem.id}
+                        disabled={updateMedia.isPending}
+                        onSuggestion={({ title, tags }, id) => {
+                          if (lightboxIdRef.current !== id) return;
+                          setTitleDraft(title);
+                          if (tags.length) setTagsDraft(tags);
+                        }}
+                      />
+                    ) : (
+                      <span />
+                    )}
                     <Button
                       size="sm"
                       disabled={!dirty || !titleDraft.trim() || updateMedia.isPending}

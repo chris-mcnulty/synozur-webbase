@@ -44,6 +44,8 @@ import type {
   BookingRecordInput,
   BulkSetMediaCategoryBody,
   BulkSetMediaCategoryResponse,
+  BulkSuggestMediaBody,
+  BulkSuggestMediaResponse,
   Capability,
   CapabilityItemsResponse,
   Category,
@@ -144,6 +146,9 @@ import type {
   ListSolutionsParams,
   LoginGalaxy200,
   LoginGalaxyBody,
+  MediaAiSuggestCandidates,
+  MediaAiSuggestStatus,
+  MediaAiSuggestion,
   MediaItem,
   MediaListResponse,
   Methodology,
@@ -6351,6 +6356,335 @@ export const useBulkSetMediaCategory = <
   TContext
 > => {
   return useMutation(getBulkSetMediaCategoryMutationOptions(options));
+};
+
+/**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+export const getGetMediaAiSuggestStatusUrl = () => {
+  return `/api/cms/media/ai-suggest/status`;
+};
+
+export const getMediaAiSuggestStatus = async (
+  options?: RequestInit,
+): Promise<MediaAiSuggestStatus> => {
+  return customFetch<MediaAiSuggestStatus>(getGetMediaAiSuggestStatusUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMediaAiSuggestStatusQueryKey = () => {
+  return [`/api/cms/media/ai-suggest/status`] as const;
+};
+
+export const getGetMediaAiSuggestStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMediaAiSuggestStatusQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>
+  > = ({ signal }) => getMediaAiSuggestStatus({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMediaAiSuggestStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMediaAiSuggestStatus>>
+>;
+export type GetMediaAiSuggestStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+
+export function useGetMediaAiSuggestStatus<
+  TData = Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMediaAiSuggestStatusQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+export const getListMediaAiSuggestCandidatesUrl = () => {
+  return `/api/cms/media/ai-suggest/candidates`;
+};
+
+export const listMediaAiSuggestCandidates = async (
+  options?: RequestInit,
+): Promise<MediaAiSuggestCandidates> => {
+  return customFetch<MediaAiSuggestCandidates>(
+    getListMediaAiSuggestCandidatesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListMediaAiSuggestCandidatesQueryKey = () => {
+  return [`/api/cms/media/ai-suggest/candidates`] as const;
+};
+
+export const getListMediaAiSuggestCandidatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListMediaAiSuggestCandidatesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>
+  > = ({ signal }) =>
+    listMediaAiSuggestCandidates({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMediaAiSuggestCandidatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>
+>;
+export type ListMediaAiSuggestCandidatesQueryError =
+  ErrorType<ForbiddenResponse>;
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+
+export function useListMediaAiSuggestCandidates<
+  TData = Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMediaAiSuggestCandidatesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const getBulkSuggestMediaTitlesUrl = () => {
+  return `/api/cms/media/ai-suggest/bulk`;
+};
+
+export const bulkSuggestMediaTitles = async (
+  bulkSuggestMediaBody: BulkSuggestMediaBody,
+  options?: RequestInit,
+): Promise<BulkSuggestMediaResponse> => {
+  return customFetch<BulkSuggestMediaResponse>(getBulkSuggestMediaTitlesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkSuggestMediaBody),
+  });
+};
+
+export const getBulkSuggestMediaTitlesMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    TError,
+    { data: BodyType<BulkSuggestMediaBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+  TError,
+  { data: BodyType<BulkSuggestMediaBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkSuggestMediaTitles"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    { data: BodyType<BulkSuggestMediaBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkSuggestMediaTitles(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkSuggestMediaTitlesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>
+>;
+export type BulkSuggestMediaTitlesMutationBody = BodyType<BulkSuggestMediaBody>;
+export type BulkSuggestMediaTitlesMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse | void
+>;
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const useBulkSuggestMediaTitles = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    TError,
+    { data: BodyType<BulkSuggestMediaBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+  TError,
+  { data: BodyType<BulkSuggestMediaBody> },
+  TContext
+> => {
+  return useMutation(getBulkSuggestMediaTitlesMutationOptions(options));
+};
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const getSuggestCmsMediaTitleUrl = (id: string) => {
+  return `/api/cms/media/${id}/suggest`;
+};
+
+export const suggestCmsMediaTitle = async (
+  id: string,
+  options?: RequestInit,
+): Promise<MediaAiSuggestion> => {
+  return customFetch<MediaAiSuggestion>(getSuggestCmsMediaTitleUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSuggestCmsMediaTitleMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["suggestCmsMediaTitle"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return suggestCmsMediaTitle(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SuggestCmsMediaTitleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>
+>;
+
+export type SuggestCmsMediaTitleMutationError = ErrorType<void>;
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const useSuggestCmsMediaTitle = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getSuggestCmsMediaTitleMutationOptions(options));
 };
 
 /**

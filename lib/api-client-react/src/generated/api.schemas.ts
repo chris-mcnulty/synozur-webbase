@@ -1124,6 +1124,54 @@ export interface UpdateMediaBody {
   categoryId?: string | null;
 }
 
+export interface MediaAiSuggestStatus {
+  configured: boolean;
+  provider: string;
+  message?: string | null;
+}
+
+export interface MediaAiSuggestion {
+  title: string;
+  tags: string[];
+}
+
+export interface MediaAiSuggestCandidates {
+  ids: string[];
+  total: number;
+}
+
+export interface BulkSuggestMediaBody {
+  /**
+   * @minItems 1
+   * @maxItems 25
+   */
+  ids: string[];
+}
+
+export type BulkSuggestMediaItemResultOutcome =
+  (typeof BulkSuggestMediaItemResultOutcome)[keyof typeof BulkSuggestMediaItemResultOutcome];
+
+export const BulkSuggestMediaItemResultOutcome = {
+  updated: "updated",
+  skipped: "skipped",
+  failed: "failed",
+} as const;
+
+export interface BulkSuggestMediaItemResult {
+  id: string;
+  outcome: BulkSuggestMediaItemResultOutcome;
+  reason?: string;
+  title?: string;
+  tags?: string[];
+}
+
+export interface BulkSuggestMediaResponse {
+  updated: number;
+  skipped: number;
+  failed: number;
+  results: BulkSuggestMediaItemResult[];
+}
+
 export interface BulkSetMediaCategoryBody {
   /** @minItems 1 */
   ids: string[];

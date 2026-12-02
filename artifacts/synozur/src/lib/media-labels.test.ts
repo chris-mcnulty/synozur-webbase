@@ -7,6 +7,8 @@ const key = "/objects/uploads/0f8e3c2a-1b2c-4d5e-8f90-123456789abc";
 test("placeholder titles are flagged", () => {
   assert.equal(isPlaceholderTitle({ altText: "Image: Slide3" }), true);
   assert.equal(isPlaceholderTitle({ altText: "AdobeStock_515434012" }), true);
+  assert.equal(isPlaceholderTitle({ altText: "wix:https://static.wixstatic.com/media/b805ce_87ec~mv2.jpg" }), true);
+  assert.equal(isPlaceholderTitle({ altText: "https://example.com/photo.jpg" }), true);
   assert.equal(isPlaceholderTitle({ altText: "IMG_2041" }), true);
   assert.equal(isPlaceholderTitle({ altText: "team-photo", originalName: "team-photo.jpg" }), true);
   assert.equal(isPlaceholderTitle({ altText: "" }), true);

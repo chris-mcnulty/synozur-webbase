@@ -42,6 +42,8 @@ export function isPlaceholderTitle(item: Pick<Labelled, "altText" | "originalNam
   const alt = item.altText?.trim() ?? "";
   if (!alt) return true;
   if (PLACEHOLDER_PREFIX_RE.test(alt)) return true;
+  // Imported titles that are just a source URL ("wix:https://…", "https://…").
+  if (/^(wix:|https?:\/\/)\S*$/i.test(alt)) return true;
   if (isRawName(alt)) return true;
   const original = item.originalName?.trim();
   if (original && (alt === original || alt === stripExtension(original))) return true;
