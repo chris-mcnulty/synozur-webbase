@@ -13,7 +13,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { documentTypeLabel, resolveItem, type SourceSummary } from "./topicCollections";
-import { BlockSchema, CollectionItemSchema } from "../routes/landingPagesSchema";
+import { BlockSchema, CollectionItemSchema, formatLandingPageValidationError } from "../routes/landingPagesSchema";
+import { z } from "zod";
 
 const ID = "a201a894-38b9-416c-b09b-200a132b9cbd";
 
@@ -107,6 +108,41 @@ test("schema: outside links need url + title; library items need refId", () => {
   assert.equal(CollectionItemSchema.safeParse({ kind: "post" }).success, false);
   assert.equal(CollectionItemSchema.safeParse({ kind: "post", refId: ID }).success, true);
   assert.equal(CollectionItemSchema.safeParse({ kind: "podcast", refId: ID }).success, false);
+});
+
+test("save errors identify the block, item, and missing outside-link title", () => {
+  const result = z.object({ blocks: z.array(BlockSchema) }).safeParse({
+    blocks: [
+      { type: "hero", title: "FinOps for AI" },
+      {
+        type: "collection", key: "interactives", layout: "cards",
+        items: [{ kind: "external", url: "https://example.com/decisions", title: "   " }],
+      },
+    ],
+  });
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.match(
+      formatLandingPageValidationError(result.error),
+      /Block 2, item 1, title: Outside links need a title/,
+    );
+  }
+});
+
+test("outside links save with a title and preserve the Decision tool label", () => {
+  const result = CollectionItemSchema.safeParse({
+    kind: "external", url: "/decisions", title: "AI Control Decisions", label: "Decision tool",
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.label, "Decision tool");
+});
+
+test("outside-link validation points at the missing URL and title fields", () => {
+  const result = CollectionItemSchema.safeParse({ kind: "external", url: "", title: "" });
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.deepEqual(result.error.issues.map((i) => i.path), [["url"], ["title"]]);
+  }
 });
 
 test("schema: collection block validates layout and items", () => {

@@ -204,6 +204,25 @@ const CollectionBlockSchema = z.object({
   items: z.array(CollectionItemSchema).max(200),
 });
 
+// Keep save failures actionable; flatten() alone loses block/item positions.
+export function formatLandingPageValidationError(error: z.ZodError): string {
+  const messages = error.issues.slice(0, 5).map((issue) => {
+    const path: string[] = [];
+    for (let i = 0; i < issue.path.length; i++) {
+      const part = issue.path[i];
+      const next = issue.path[i + 1];
+      if ((part === "blocks" || part === "items") && typeof next === "number") {
+        path.push(`${part === "blocks" ? "Block" : "item"} ${next + 1}`);
+        i++;
+      } else {
+        path.push(typeof part === "number" ? String(part + 1) : String(part));
+      }
+    }
+    return `${path.length ? `${path.join(", ")}: ` : ""}${issue.message}`;
+  });
+  return `Invalid page — ${messages.join("; ")}${error.issues.length > 5 ? "; more fields need attention" : ""}`;
+}
+
 export const BlockSchema = z.discriminatedUnion("type", [
   HeroBlockSchema,
   RichTextBlockSchema,

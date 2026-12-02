@@ -101,7 +101,7 @@ const RESERVED_SLUGS = new Set<string>([
 // malformed write — via Create / Update / Import — would crash the page
 // on every visit. We validate strictly here and let the API reject bad
 // input with a 400 instead of persisting it.
-import { BlockSchema } from "./landingPagesSchema";
+import { BlockSchema, formatLandingPageValidationError } from "./landingPagesSchema";
 // LANDING_PAGE_BLOCK_TYPES from the db package still anchors the runtime
 // tag list; re-exporting it via BlockSchema keeps the union and the tag
 // list separate but trivially auditable.
@@ -373,7 +373,7 @@ router.get("/cms/landing-pages/:id", ...adminGuard, async (req, res) => {
 router.post("/cms/landing-pages", ...adminGuard, async (req, res) => {
   const parsed = CreateBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+    res.status(400).json({ error: formatLandingPageValidationError(parsed.error), details: parsed.error.flatten() });
     return;
   }
   const d = parsed.data;
@@ -432,7 +432,7 @@ router.patch("/cms/landing-pages/:id", ...adminGuard, async (req, res) => {
   }
   const parsed = UpdateBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+    res.status(400).json({ error: formatLandingPageValidationError(parsed.error), details: parsed.error.flatten() });
     return;
   }
   const d = parsed.data;
