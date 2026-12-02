@@ -128,6 +128,10 @@ args = "test:booking-share-image-ui"
 task = "workflow.run"
 args = "test:page-readability"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:media-ai-suggest"
+
 [[workflows.workflow]]
 name = "test:og-images"
 author = "agent"
@@ -432,6 +436,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/synozur test:page-readability"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test:media-ai-suggest"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server run test:media-ai-suggest"
 
 [workflows.workflow.metadata]
 isValidation = true
