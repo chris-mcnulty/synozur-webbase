@@ -387,3 +387,17 @@ mtime_ms = 1796153138383
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/97f967b2-f59c-4071-8b48-05a2f0cf7bf7/cec906d1-957c-45ec-bcb3-669e2131b654"
 storage_version_token = "1796155328493487"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "JXxfE85Hbf3bnsTw5qqJB"
+uri = "file://attached_assets/tribal-first-nations.reviewed-import.json"
+type = "unspecified"
+title = "Tribal page — reviewed import"
+description = "Your production export with only the page sections replaced. Import this in Admin → Site Config → Landing Pages."
+logical_id = "69eb763a-cc5e-46b7-9208-ad37299d730f"
+content_hash = "sha256:7d0f89b6b934e229f09e5939732b59ea60eecf6fa31cefba7399935b3524e5fa"
+size = 13585
+mtime_ms = 1796176042825
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/69eb763a-cc5e-46b7-9208-ad37299d730f/33e5e832-0aa1-4806-bb59-137ab4363b16"
+storage_version_token = "1796176065569297"
+content_type = "application/octet-stream"
