@@ -1,5 +1,28 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { assetCategoriesTable, assetsTable, db, mediaTable } from "@workspace/db";
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Shared metadata is written atomically; tags live only on the media record. */
+export async function syncLegacyMetadata(
+  tx: Transaction,
+  storageKeys: string[],
+  updates: { altText?: string; categoryId?: string | null },
+) {
+  if (!storageKeys.length) return;
+  const values: Partial<typeof assetsTable.$inferInsert> = {};
+  if (updates.altText !== undefined) values.altText = updates.altText;
+  if (updates.categoryId !== undefined) {
+    const category = updates.categoryId
+      ? await tx.query.assetCategoriesTable.findFirst({ where: eq(assetCategoriesTable.id, updates.categoryId) })
+      : null;
+    values.categoryId = updates.categoryId;
+    values.category = category?.slug ?? null;
+  }
+  if (Object.keys(values).length) {
+    await tx.update(assetsTable).set(values).where(inArray(assetsTable.storageKey, storageKeys));
+  }
+}
 
 /** Reuse the bytes/URL; callers that store media UUIDs must not receive a serial asset ID. */
 export async function selectLegacyAsset(id: number, uploadedBy: string) {

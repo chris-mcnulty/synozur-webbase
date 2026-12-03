@@ -20,17 +20,16 @@ import { Input } from "@/components/ui/input";
 import {
   listLibraryAssets,
   selectLegacyLibraryAsset,
-  updateAsset,
   useRegisterCmsMedia,
   useListAssetCategories,
-  useBulkSetMediaCategory,
+  bulkSetMediaCategory,
   useUpdateCmsMedia,
   getListAssetCategoriesQueryKey,
   getListCmsMediaQueryKey,
   getListLibraryAssetsQueryKey,
 } from "@workspace/api-client-react";
 import type { MediaItem } from "@workspace/api-client-react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
@@ -207,8 +206,26 @@ export function MediaPickerModal({
     },
   });
 
-  const bulkMutation = useBulkSetMediaCategory({
-    mutation: {
+  const bulkMutation = useMutation({
+      mutationFn: async ({ ids, categoryId }: { ids: string[]; categoryId: string | null }) => {
+        const resolved: string[] = [];
+        // Resolve sequentially to avoid flooding the reference endpoint. A failed
+        // conversion never sends a partially resolved batch to the category API.
+        for (const id of ids) {
+          const row = id.startsWith("asset:")
+            ? await selectLegacyLibraryAsset(Number(id.slice(6)))
+            : null;
+          resolved.push(row?.id ?? id);
+          if (row) {
+            setSelectedIds(previous => {
+              const next = new Set(previous);
+              if (next.delete(id)) next.add(row.id);
+              return next;
+            });
+          }
+        }
+        return bulkSetMediaCategory({ ids: [...new Set(resolved)], categoryId });
+      },
       onSuccess: (result) => {
         toast({
           title: "Categories updated",
@@ -216,8 +233,7 @@ export function MediaPickerModal({
         });
         setSelectedIds(new Set());
         setBulkCategoryId(FILTER_NONE);
-        qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
-        refetch();
+        setEdits({});
       },
       onError: () => {
         toast({
@@ -226,7 +242,10 @@ export function MediaPickerModal({
           variant: "destructive",
         });
       },
-    },
+      onSettled: () => {
+        void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+        void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+      },
   });
 
   useEffect(() => {
@@ -323,10 +342,8 @@ export function MediaPickerModal({
   const handleApplyBulk = () => {
     if (selectedIds.size === 0) return;
     bulkMutation.mutate({
-      data: {
         ids: [...selectedIds],
         categoryId: bulkCategoryId !== FILTER_NONE ? bulkCategoryId : null,
-      },
     });
   };
 
@@ -594,7 +611,7 @@ export function MediaPickerModal({
                         <input
                           type="checkbox"
                           checked={isSelected}
-                          disabled={m.librarySource === "asset"}
+                          disabled={bulkMutation.isPending}
                           onChange={(e) => toggleSelectId(m.id, e)}
                           className="w-3.5 h-3.5 accent-primary cursor-pointer"
                           data-testid={`checkbox-media-${m.id}`}
@@ -686,7 +703,7 @@ export function MediaPickerModal({
                   placeholder="Describe the image (also used as alt text)"
                   className="h-8 text-sm"
                   data-testid="input-lightbox-title"
-                  disabled={savingLegacy}
+                  disabled={savingLegacy || updateMedia.isPending}
                 />
                 {(lightboxItem.mime ?? "").startsWith("image/") &&
                   isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
@@ -700,7 +717,7 @@ export function MediaPickerModal({
                 <div className="flex-1">
                   <MediaTagEditor
                     tags={tagsDraft}
-                    disabled={lightboxItem.librarySource === "asset"}
+                    disabled={savingLegacy || updateMedia.isPending}
                     onChange={setTagsDraft}
                     testIdPrefix="lightbox-tag"
                   />
@@ -733,13 +750,29 @@ export function MediaPickerModal({
                         if (lightboxItem.librarySource === "asset") {
                           setSavingLegacy(true);
                           try {
-                            const row = await updateAsset(Number(lightboxItem.libraryId), { altText: titleDraft.trim() });
-                            setLightboxItem(cur => cur?.id === lightboxItem.id ? { ...cur, altText: row.altText || titleDraft.trim() } : cur);
-                            await qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
-                            toast({ title: "Saved" });
+                            const reference = await selectLegacyLibraryAsset(Number(lightboxItem.libraryId));
+                            const row = await updateMedia.mutateAsync({
+                              id: reference.id,
+                              data: {
+                                ...(titleChanged ? { altText: titleDraft.trim() } : {}),
+                                ...(tagsChanged ? { tags: tagsDraft } : {}),
+                              },
+                            });
+                            setLightboxItem(cur => cur?.id === lightboxItem.id
+                              ? { ...cur, ...row, librarySource: "media", libraryId: row.id } : cur);
+                            setSelectedIds(previous => {
+                              const next = new Set(previous);
+                              if (next.delete(lightboxItem.id)) next.add(row.id);
+                              return next;
+                            });
+                            setPicked(previous => previous === lightboxItem.id ? row.id : previous);
                           } catch (error) {
                             toast({ title: "Save failed", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" });
-                          } finally { setSavingLegacy(false); }
+                          } finally {
+                            setSavingLegacy(false);
+                            void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+                            void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+                          }
                           return;
                         }
                         updateMedia.mutate({

@@ -4,9 +4,11 @@ import type { AddressInfo } from "node:net";
 import { mock, test } from "node:test";
 import express from "express";
 import { eq, inArray } from "drizzle-orm";
-import { db, pool, assetsTable, mediaTable, usersTable, auditLogTable, assetCategoriesTable } from "@workspace/db";
+import { db, pool, assetsTable, mediaTable, usersTable, auditLogTable, assetCategoriesTable, rolesTable, userRoles } from "@workspace/db";
 import type { AuthedUser } from "../../middlewares/auth";
 import router from "./libraryAssets";
+import mediaRouter from "./media";
+import assetsRouter from "../assets";
 import replacementRouter from "../assetReplacement";
 import { SpeAssetStorageBackend } from "../../lib/storage/speBackend";
 import { ListLibraryAssetsResponse, SelectLegacyLibraryAssetResponse } from "@workspace/api-zod";
@@ -20,6 +22,7 @@ test("older images remain searchable, selectable as real UUIDs, and deduplicated
   await db.insert(usersTable).values({ id: actorId, displayName: "Disposable picker test" });
   const [category] = await db.insert(assetCategoriesTable).values({ label: `Picker ${token}`, slug: `picker-${token}` }).returning();
   const app = express();
+  app.use(express.json());
   app.use((req, _res, next) => {
     const role = req.get("x-test-role");
     if (role) req.authedUser = { id: actorId, roles: [role], authProvider: "native" } as AuthedUser;
@@ -27,6 +30,8 @@ test("older images remain searchable, selectable as real UUIDs, and deduplicated
     next();
   });
   app.use("/api", router);
+  app.use("/api", mediaRouter);
+  app.use("/api", assetsRouter);
   app.use("/api", replacementRouter);
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
@@ -84,6 +89,79 @@ test("older images remain searchable, selectable as real UUIDs, and deduplicated
     assert.equal((await list("kind=image&source=asset")).total, 2);
     const original = await db.query.assetsTable.findFirst({ where: eq(assetsTable.id, assetIds[0]!) });
     assert.equal(original?.speFileId, persisted?.speFileId);
+
+    const metadataRequest = (path: string, body: unknown, role: string | null = "editor", method = "PATCH") =>
+      fetch(`${base}${path}`, {
+        method,
+        headers: { "content-type": "application/json", ...(role ? { "x-test-role": role } : {}) },
+        body: JSON.stringify(body),
+      });
+    const mediaPath = `/cms/media/${first.id}`;
+    assert.equal((await metadataRequest(mediaPath, { tags: ["blocked"] }, null)).status, 401);
+    assert.equal((await metadataRequest(mediaPath, { tags: ["blocked"] }, "reader")).status, 403);
+    assert.equal((await metadataRequest(mediaPath, { tags: ["x".repeat(61)] })).status, 400);
+    assert.equal((await metadataRequest(mediaPath, { categoryId: randomUUID() })).status, 400);
+    const renamed = `Empire State tagged ${token}`;
+    const updated = await metadataRequest(mediaPath, {
+      altText: renamed, tags: [" Sky  line ", "sky line", "New York"], categoryId: null,
+    });
+    assert.equal(updated.status, 200);
+    const metadata = SelectLegacyLibraryAssetResponse.parse(await updated.json());
+    assert.deepEqual(metadata.tags, ["Sky line", "New York"]);
+    assert.equal(metadata.altText, renamed);
+    assert.equal(metadata.categoryId, null);
+    const legacyAfterEdit = await db.query.assetsTable.findFirst({ where: eq(assetsTable.id, assetIds[0]!) });
+    assert.equal(legacyAfterEdit?.altText, renamed);
+    assert.equal(legacyAfterEdit?.categoryId, null);
+    assert.equal(legacyAfterEdit?.category, null);
+    const tagged = await fetch(`${base}/cms/library/assets?search=Sky%20line&source=asset`, {
+      headers: { "x-test-role": "editor" },
+    });
+    const taggedList = ListLibraryAssetsResponse.parse(await tagged.json());
+    assert.ok(taggedList.items.some(item => item.id === String(assetIds[0]) && item.tags?.includes("Sky line")));
+    assert.equal((await list("kind=image&uncategorized=true")).items.some(item => item.id === first.id), true);
+
+    // Bulk assignment accepts the resolved UUID alongside a native media UUID.
+    // Concurrent resolution still returns the same one-to-one reference.
+    const second = SelectLegacyLibraryAssetResponse.parse(await (await select(assetIds[1]!, "editor")).json());
+    const nativeKey = `/objects/picker-native-${token}`;
+    keys.push(nativeKey);
+    const [native] = await db.insert(mediaTable).values({
+      storageKey: nativeKey, publicUrl: `/api/storage${nativeKey}`, altText: `Native ${token}`, uploadedBy: actorId,
+    }).returning();
+    const bulkPath = "/cms/media/bulk-category";
+    assert.equal((await metadataRequest(bulkPath, { ids: [String(assetIds[1])], categoryId: category.id }, "editor", "POST")).status, 400);
+    assert.equal((await metadataRequest(bulkPath, { ids: [second.id], categoryId: category.id }, "reader", "POST")).status, 403);
+    for (const categoryId of [category.id, null]) {
+      const bulk = await metadataRequest(bulkPath, { ids: [first.id, second.id, native.id], categoryId }, "editor", "POST");
+      assert.equal(bulk.status, 200);
+      assert.deepEqual(await bulk.json(), { updated: 3 });
+      for (const id of assetIds.slice(0, 2)) {
+        const row = await db.query.assetsTable.findFirst({ where: eq(assetsTable.id, id) });
+        assert.equal(row?.categoryId, categoryId);
+        assert.equal(row?.category, categoryId ? category.slug : null);
+      }
+      const row = await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, native.id) });
+      assert.equal(row?.categoryId, categoryId);
+    }
+    // Editing from the older asset endpoint cannot leave the linked title or
+    // category stale, nor overwrite the media-only tags.
+    const adminRole = await db.query.rolesTable.findFirst({ where: eq(rolesTable.name, "admin") });
+    assert.ok(adminRole, "The development database must have its seeded admin role");
+    await db.insert(userRoles).values({ userId: actorId, roleId: adminRole.id });
+    assert.equal((await metadataRequest(`/assets/${assetIds[0]}`, { altText: renamed, categoryId: category.id }, "admin")).status, 200);
+    const finalMedia = await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, first.id) });
+    assert.equal(finalMedia?.categoryId, category.id);
+    assert.deepEqual(finalMedia?.tags, ["Sky line", "New York"]);
+    for (const field of ["storageKey", "speFileId", "speContainerId", "originalName", "replacedAt", "size", "mimeType", "uploadedAt"] as const) {
+      assert.deepEqual(legacyAfterEdit?.[field], original?.[field], `legacy ${field} must be preserved`);
+    }
+    for (const field of ["storageKey", "publicUrl", "speFileId", "speContainerId", "originalName", "replacedAt", "byteSize", "mime", "createdAt"] as const) {
+      assert.deepEqual(finalMedia?.[field], persisted?.[field], `media ${field} must be preserved`);
+    }
+    assert.equal((await metadataRequest(mediaPath, { tags: [] })).status, 200);
+    assert.equal((await select(assetIds[0]!, "editor")).status, 200);
+    assert.deepEqual((await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, first.id) }))?.tags, []);
 
     // Exercise both replacement entry points with an isolated storage stub.
     // No cloud file is uploaded, overwritten or deleted by this test.

@@ -5,6 +5,7 @@ import { db, mediaTable, assetsTable, assetCategoriesTable } from "@workspace/db
 import { requireAuth, requireRole } from "../../middlewares/auth";
 import { ObjectStorageService } from "../../lib/objectStorage";
 import { audit } from "../../lib/audit";
+import { syncLegacyMetadata } from "../../lib/legacyAssetMedia";
 import { consumeSpeUpload } from "../../lib/storage/spe/uploadCache";
 import { activeVisionProvider, PROVIDER_LABELS } from "../../lib/imageVision";
 import {
@@ -212,11 +213,12 @@ router.patch(
       res.json(existing);
       return;
     }
-    const [row] = await db
-      .update(mediaTable)
-      .set(updates)
-      .where(eq(mediaTable.id, String(req.params.id)))
-      .returning();
+    const row = await db.transaction(async (tx) => {
+      const [updated] = await tx.update(mediaTable).set(updates)
+        .where(eq(mediaTable.id, String(req.params.id))).returning();
+      if (updated) await syncLegacyMetadata(tx, [updated.storageKey], parsed.data);
+      return updated;
+    });
     if (!row) {
       res.status(404).json({ error: "Not found" });
       return;
@@ -372,11 +374,14 @@ router.post(
       }
     }
 
-    const rows = await db
-      .update(mediaTable)
-      .set({ categoryId: categoryId ?? null })
-      .where(inArray(mediaTable.id, ids))
-      .returning({ id: mediaTable.id });
+    const rows = await db.transaction(async (tx) => {
+      const updated = await tx.update(mediaTable)
+        .set({ categoryId: categoryId ?? null })
+        .where(inArray(mediaTable.id, ids))
+        .returning({ id: mediaTable.id, storageKey: mediaTable.storageKey });
+      await syncLegacyMetadata(tx, updated.map(row => row.storageKey), { categoryId: categoryId ?? null });
+      return updated;
+    });
 
     await audit({
       actorId: req.authedUser!.id,

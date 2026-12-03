@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
-import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   assetsTable,
@@ -53,6 +53,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       ilike(assetsTable.originalName, like),
       ilike(assetsTable.filename, like),
       ilike(assetsTable.altText, like),
+      sql`exists (select 1 from ${mediaTable} m, unnest(m.tags) as t(tag) where m.storage_key = ${assetsTable.storageKey} and t.tag ilike ${like})`,
     );
     if (assetSearch) assetConditions.push(assetSearch);
   }
@@ -155,6 +156,12 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
 
   const categoryBySlug = new Map(categories.map((c) => [c.slug, c]));
   const categoryById = new Map(categories.map((c) => [c.id, c]));
+  // The source-specific older-files view must expose tags saved on its linked
+  // media record too (the all-files view already deduplicates to that record).
+  const linkedMedia = assetRows.length
+    ? await db.select().from(mediaTable).where(inArray(mediaTable.storageKey, assetRows.map(row => row.storageKey)))
+    : [];
+  const mediaByStorageKey = new Map(linkedMedia.map(row => [row.storageKey, row]));
 
   type UnifiedItem = {
     source: "asset" | "media";
@@ -193,7 +200,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       height: null,
       altText: r.altText,
       originalName: r.originalName,
-      tags: [],
+      tags: mediaByStorageKey.get(r.storageKey)?.tags ?? [],
       categoryId: cat?.id ?? null,
       categorySlug: cat?.slug ?? r.category ?? null,
       categoryLabel: cat?.label ?? null,
