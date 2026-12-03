@@ -132,6 +132,14 @@ args = "test:page-readability"
 task = "workflow.run"
 args = "test:media-ai-suggest"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:asset-replacement-api"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:asset-replacement-ui"
+
 [[workflows.workflow]]
 name = "test:og-images"
 author = "agent"
@@ -447,6 +455,28 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "pnpm --filter @workspace/api-server run test:media-ai-suggest"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test:asset-replacement-api"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "pnpm --filter @workspace/api-server run test:asset-replacement"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test:asset-replacement-ui"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:asset-replacement"
 
 [workflows.workflow.metadata]
 isValidation = true
