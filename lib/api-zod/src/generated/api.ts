@@ -2326,6 +2326,38 @@ export const SuggestCmsMediaTitleResponse = zod.object({
 });
 
 /**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+
+export const SelectLegacyLibraryAssetParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const SelectLegacyLibraryAssetResponse = zod.object({
+  id: zod.string().uuid(),
+  storageKey: zod.string(),
+  publicUrl: zod.string(),
+  mime: zod.string().nullish(),
+  width: zod.number().nullish(),
+  height: zod.number().nullish(),
+  byteSize: zod.number().nullish(),
+  altText: zod
+    .string()
+    .min(1)
+    .describe(
+      'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
+    ),
+  originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string())
+    .optional()
+    .describe("Editor labels used to find the item in the media picker."),
+  categoryId: zod.string().uuid().nullish(),
+  uploadedBy: zod.string().uuid().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
  * @summary List stored content references before replacing a shared file
  */
 export const GetLibraryAssetUsageParams = zod.object({
@@ -5511,9 +5543,19 @@ export const DeleteAssetCategoryParams = zod.object({
 /**
  * @summary Unified list of asset library items (merges legacy assets and media)
  */
+
+export const listLibraryAssetsQueryPageSizeMax = 100;
+
 export const listLibraryAssetsQuerySourceDefault = `all`;
 
 export const ListLibraryAssetsQueryParams = zod.object({
+  page: zod.coerce.number().min(1).optional(),
+  pageSize: zod.coerce
+    .number()
+    .min(1)
+    .max(listLibraryAssetsQueryPageSizeMax)
+    .optional(),
+  kind: zod.enum(["image", "document", "video"]).optional(),
   search: zod.coerce.string().optional(),
   categoryId: zod.coerce.string().uuid().optional(),
   source: zod

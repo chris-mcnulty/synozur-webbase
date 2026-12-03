@@ -18,7 +18,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  useListCmsMedia,
+  listLibraryAssets,
+  selectLegacyLibraryAsset,
+  updateAsset,
   useRegisterCmsMedia,
   useListAssetCategories,
   useBulkSetMediaCategory,
@@ -28,7 +30,7 @@ import {
   getListLibraryAssetsQueryKey,
 } from "@workspace/api-client-react";
 import type { MediaItem } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
@@ -47,6 +49,7 @@ import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
 import { SuggestTitleTagsButton } from "@/components/admin/MediaAiSuggest";
 import { ReplaceAssetFile } from "@/components/admin/ReplaceAssetFile";
 import { useAdminAccess } from "@/components/admin/AdminGate";
+import { toPickerMedia, type PickerMedia } from "@/lib/picker-media";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
@@ -109,7 +112,9 @@ export function MediaPickerModal({
   const [categoryFilter, setCategoryFilter] = useState<string>(FILTER_ALL);
   const [uploadCategoryId, setUploadCategoryId] = useState<string>(FILTER_NONE);
   const [picked, setPicked] = useState<string | null>(selectedId ?? null);
-  const [lightboxItem, setLightboxItem] = useState<MediaItem | null>(null);
+  const [lightboxItem, setLightboxItem] = useState<PickerMedia | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [savingLegacy, setSavingLegacy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkCategoryId, setBulkCategoryId] = useState<string>(FILTER_NONE);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -123,6 +128,7 @@ export function MediaPickerModal({
   // Id of the image open in the detail view; AI suggestions for any other
   // image are ignored.
   const lightboxIdRef = useRef<string | null>(null);
+  const initialFilterApplied = useRef(false);
   lightboxIdRef.current = lightboxItem?.id ?? null;
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -148,27 +154,49 @@ export function MediaPickerModal({
   });
   const categories = catsData?.items ?? [];
 
-  const initialCategoryId = categorySlug
-    ? categories.find((c) => c.slug === categorySlug)?.id
-    : undefined;
-
   const isUncategorized = categoryFilter === FILTER_UNCATEGORIZED;
   const resolvedCategoryId =
     categoryFilter === FILTER_ALL
-      ? initialCategoryId
+      ? undefined
       : categoryFilter === FILTER_NONE || isUncategorized
         ? undefined
         : categoryFilter;
 
-  const { data, isLoading, refetch } = useListCmsMedia(
-    {
-      pageSize: 500,
+  const listParams = {
+      pageSize: 100,
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
       ...(isUncategorized ? { uncategorized: true } : {}),
       ...(resolvedCategoryId ? { categoryId: resolvedCategoryId } : {}),
-    },
-    { query: { enabled: open } as never },
-  );
+      ...(kind ? { kind } : {}),
+  };
+  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: [...getListLibraryAssetsQueryKey(listParams), "picker"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => listLibraryAssets({ ...listParams, page: pageParam }),
+    getNextPageParam: (lastPage, pages) =>
+      pages.reduce((total, page) => total + page.items.length, 0) < lastPage.total ? pages.length + 1 : undefined,
+    enabled: open,
+  });
+
+  async function selectItem(item: PickerMedia) {
+    if (selecting) return;
+    setSelecting(true);
+    try {
+      const selected = item.librarySource === "asset"
+        ? await selectLegacyLibraryAsset(Number(item.libraryId))
+        : item;
+      onSelect(selected);
+      setPicked(selected.id);
+      setLightboxItem(null);
+      onClose();
+      void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+      void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+    } catch (error) {
+      toast({ title: "Could not select file", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally {
+      setSelecting(false);
+    }
+  }
 
   const register = useRegisterCmsMedia({
     mutation: {
@@ -203,6 +231,7 @@ export function MediaPickerModal({
 
   useEffect(() => {
     if (open) {
+      initialFilterApplied.current = false;
       setPicked(selectedId ?? null);
       setSearch("");
       setDebouncedSearch("");
@@ -225,9 +254,10 @@ export function MediaPickerModal({
     mutation: {
       onSuccess: (row) => {
         setEdits((prev) => ({ ...prev, [row.id]: row }));
-        setLightboxItem((cur) => (cur && cur.id === row.id ? row : cur));
+        setLightboxItem((cur) => (cur && cur.id === row.id ? { ...cur, ...row } : cur));
         toast({ title: "Saved", description: mediaDisplayName(row) });
         qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+        qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
       },
       onError: (e: Error) =>
         toast({ title: "Save failed", description: e.message, variant: "destructive" }),
@@ -238,12 +268,18 @@ export function MediaPickerModal({
     if (!open) return;
     if (categorySlug && categories.length > 0) {
       const match = categories.find((c) => c.slug === categorySlug);
-      if (match) setUploadCategoryId(match.id);
+      if (match) {
+        setUploadCategoryId(match.id);
+        if (!initialFilterApplied.current) {
+          setCategoryFilter(match.id);
+          initialFilterApplied.current = true;
+        }
+      }
     }
   }, [open, categorySlug, categories]);
 
   const allItems = useMemo(
-    () => (data?.items ?? []).map((m) => edits[m.id] ?? m),
+    () => (data?.pages.flatMap(page => page.items) ?? []).map(toPickerMedia).map((m) => ({ ...m, ...edits[m.id] })),
     [data, edits],
   );
   const items = useMemo(() => {
@@ -305,7 +341,7 @@ export function MediaPickerModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog open={open} onOpenChange={(o) => { if (!o && !selecting) onClose(); }}>
         <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -471,6 +507,11 @@ export function MediaPickerModal({
           <div className="flex-1 overflow-y-auto -mx-6 px-6 mt-2">
             {isLoading ? (
               <div className="py-12 text-center text-muted-foreground">Loading…</div>
+            ) : isError ? (
+              <div className="py-12 text-center" role="alert">
+                <p>Could not load the asset library.</p>
+                <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+              </div>
             ) : items.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground">
                 {debouncedSearch
@@ -553,6 +594,7 @@ export function MediaPickerModal({
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={m.librarySource === "asset"}
                           onChange={(e) => toggleSelectId(m.id, e)}
                           className="w-3.5 h-3.5 accent-primary cursor-pointer"
                           data-testid={`checkbox-media-${m.id}`}
@@ -564,11 +606,17 @@ export function MediaPickerModal({
               </div>
             )}
           </div>
+          {hasNextPage && (
+            <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+              {isFetchingNextPage ? "Loading…" : "Load more files"}
+            </Button>
+          )}
 
           <DialogFooter>
             <Button
               variant="outline"
               onClick={onClose}
+              disabled={selecting}
               data-testid="button-media-cancel"
             >
               Cancel
@@ -576,15 +624,12 @@ export function MediaPickerModal({
             <Button
               onClick={() => {
                 const found = items.find((m) => m.id === picked);
-                if (found) {
-                  onSelect(found);
-                  onClose();
-                }
+                if (found) void selectItem(found);
               }}
-              disabled={picked == null}
+              disabled={picked == null || selecting}
               data-testid="button-media-select"
             >
-              Select
+              {selecting ? "Selecting…" : "Select"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -595,7 +640,7 @@ export function MediaPickerModal({
         <Dialog
           open={!!lightboxItem}
           onOpenChange={(o) => {
-            if (!o) setLightboxItem(null);
+            if (!o && !selecting) setLightboxItem(null);
           }}
         >
           <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
@@ -641,6 +686,7 @@ export function MediaPickerModal({
                   placeholder="Describe the image (also used as alt text)"
                   className="h-8 text-sm"
                   data-testid="input-lightbox-title"
+                  disabled={savingLegacy}
                 />
                 {(lightboxItem.mime ?? "").startsWith("image/") &&
                   isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
@@ -654,6 +700,7 @@ export function MediaPickerModal({
                 <div className="flex-1">
                   <MediaTagEditor
                     tags={tagsDraft}
+                    disabled={lightboxItem.librarySource === "asset"}
                     onChange={setTagsDraft}
                     testIdPrefix="lightbox-tag"
                   />
@@ -666,7 +713,7 @@ export function MediaPickerModal({
                 const dirty = titleChanged || tagsChanged;
                 return (
                   <div className="flex items-start justify-between gap-2">
-                    {(lightboxItem.mime ?? "").startsWith("image/") ? (
+                    {lightboxItem.librarySource === "media" && (lightboxItem.mime ?? "").startsWith("image/") ? (
                       <SuggestTitleTagsButton
                         mediaId={lightboxItem.id}
                         disabled={updateMedia.isPending}
@@ -681,16 +728,28 @@ export function MediaPickerModal({
                     )}
                     <Button
                       size="sm"
-                      disabled={!dirty || !titleDraft.trim() || updateMedia.isPending}
-                      onClick={() =>
+                      disabled={!dirty || !titleDraft.trim() || updateMedia.isPending || savingLegacy}
+                      onClick={async () => {
+                        if (lightboxItem.librarySource === "asset") {
+                          setSavingLegacy(true);
+                          try {
+                            const row = await updateAsset(Number(lightboxItem.libraryId), { altText: titleDraft.trim() });
+                            setLightboxItem(cur => cur?.id === lightboxItem.id ? { ...cur, altText: row.altText || titleDraft.trim() } : cur);
+                            await qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+                            toast({ title: "Saved" });
+                          } catch (error) {
+                            toast({ title: "Save failed", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" });
+                          } finally { setSavingLegacy(false); }
+                          return;
+                        }
                         updateMedia.mutate({
                           id: lightboxItem.id,
                           data: {
                             ...(titleChanged ? { altText: titleDraft.trim() } : {}),
                             ...(tagsChanged ? { tags: tagsDraft } : {}),
                           },
-                        })
-                      }
+                        });
+                      }}
                       data-testid="button-lightbox-save"
                     >
                       {updateMedia.isPending && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
@@ -759,8 +818,8 @@ export function MediaPickerModal({
               <div className="space-y-1">
                 <ReplaceAssetFile
                   key={lightboxItem.id}
-                  item={{ ...lightboxItem, source: "media", uploadedAt: lightboxItem.createdAt }}
-                  disabled={updateMedia.isPending ||
+                  item={{ ...lightboxItem, id: lightboxItem.libraryId, source: lightboxItem.librarySource, uploadedAt: lightboxItem.createdAt }}
+                  disabled={updateMedia.isPending || savingLegacy ||
                     titleDraft.trim() !== (lightboxItem.altText ?? "") ||
                     tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")}
                   onReplaced={async () => {
@@ -788,20 +847,17 @@ export function MediaPickerModal({
             <DialogFooter className="mt-2">
               <Button
                 variant="outline"
+                disabled={selecting}
                 onClick={() => setLightboxItem(null)}
               >
                 Close
               </Button>
               <Button
-                onClick={() => {
-                  setPicked(lightboxItem.id);
-                  onSelect(lightboxItem);
-                  setLightboxItem(null);
-                  onClose();
-                }}
+                onClick={() => void selectItem(lightboxItem)}
+                disabled={selecting || savingLegacy || updateMedia.isPending}
                 data-testid="button-lightbox-select"
               >
-                {(lightboxItem.mime ?? "").startsWith("image/") ? "Use this image" : "Use this file"}
+                {selecting ? "Selecting…" : (lightboxItem.mime ?? "").startsWith("image/") ? "Use this image" : "Use this file"}
               </Button>
             </DialogFooter>
           </DialogContent>

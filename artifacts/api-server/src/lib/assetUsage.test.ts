@@ -90,7 +90,7 @@ test("usage query includes both identities, groups fields, resolves resource par
         const resourceUsage = usage.items.find((item) => item.id === resource!.id)!;
         assert.equal(resourceUsage.path, `/library/${collateral!.slug}`);
         assert.ok(resourceUsage.title.includes(collateral!.title));
-        if (source === "asset") assert.ok(usage.warnings.some((warning) => warning.includes("takes priority")));
+        if (source === "asset") assert.ok(usage.warnings.some((warning) => warning.includes("updates both file references together")));
       }
       assert.equal((await findAssetUsage("media", unreferenced!.id, "https://www.synozur.com"))!.total, 0);
       assert.equal(await findAssetUsage("media", randomUUID(), "https://www.synozur.com"), null);

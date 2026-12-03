@@ -172,7 +172,7 @@ export async function findAssetUsage(
     warnings.push("Site-wide settings can affect the homepage, shared branding, and default social previews across many pages.");
   }
   if (source === "asset" && media.length) {
-    warnings.push("A media entry shares this URL and takes priority when serving downloads. Replacing this legacy entry may not change the served file.");
+    warnings.push("A media entry shares this URL; replacement updates both file references together.");
   }
   return {
     items: items.map(({ parentId: _parentId, ...item }) => item),

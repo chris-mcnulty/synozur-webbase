@@ -14,3 +14,16 @@ description: Where media titles/tags live, which admin page is the real Media Li
 **How to apply:** any new cache limit must route to the uncached path, never a 5xx.
 
 Prod follow-up: run `backfill:media-document-names --dry-run` then for real against the prod DB (dev had 0 candidates).
+
+## Library and picker consistency
+
+An existing file must remain searchable and selectable in page-field pickers
+after it is named in the Asset Library, regardless of how long ago it was
+uploaded. Do not require another upload or change its public URL to expose it.
+
+**Why:** the owner reported newly titled Empire State Building photos as missing;
+the library included older uploads while the picker excluded that collection.
+
+**How to apply:** preserve one user-visible library across older and newer uploads.
+Keep category restrictions visible, and treat an omitted collection separately
+from deleted file bytes or a missing saved title.

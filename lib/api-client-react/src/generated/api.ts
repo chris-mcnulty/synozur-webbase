@@ -6689,6 +6689,105 @@ export const useSuggestCmsMediaTitle = <
 };
 
 /**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+export const getSelectLegacyLibraryAssetUrl = (id: number) => {
+  return `/api/cms/library-assets/asset/${id}/media`;
+};
+
+export const selectLegacyLibraryAsset = async (
+  id: number,
+  options?: RequestInit,
+): Promise<MediaItem> => {
+  return customFetch<MediaItem>(getSelectLegacyLibraryAssetUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSelectLegacyLibraryAssetMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["selectLegacyLibraryAsset"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return selectLegacyLibraryAsset(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SelectLegacyLibraryAssetMutationResult = NonNullable<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>
+>;
+
+export type SelectLegacyLibraryAssetMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+>;
+
+/**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+export const useSelectLegacyLibraryAsset = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getSelectLegacyLibraryAssetMutationOptions(options));
+};
+
+/**
  * @summary List stored content references before replacing a shared file
  */
 export const getGetLibraryAssetUsageUrl = (

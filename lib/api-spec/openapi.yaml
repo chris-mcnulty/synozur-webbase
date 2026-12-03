@@ -1537,6 +1537,33 @@ paths:
           description: Foundry request failed
         '503':
           description: Microsoft Foundry is not configured
+  /cms/library-assets/asset/{id}/media:
+    post:
+      operationId: selectLegacyLibraryAsset
+      tags: [CMS Media]
+      summary: Obtain a reusable media reference for an older asset without copying file bytes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Existing or newly registered media reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /cms/library-assets/{source}/{id}/usage:
     get:
       operationId: getLibraryAssetUsage
@@ -3180,6 +3207,22 @@ paths:
       operationId: listLibraryAssets
       summary: Unified list of asset library items (merges legacy assets and media)
       parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: kind
+          schema:
+            type: string
+            enum: [image, document, video]
         - in: query
           name: search
           schema:

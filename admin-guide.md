@@ -39,6 +39,21 @@ Application download responses require cache revalidation, and image-cache
 entries use the current file identity. Already-downloaded files and older copies
 cached by browsers or third-party services cannot be recalled.
 
+## Finding older images in a picker
+
+Image and document pickers include both older Assets and newer Media entries.
+Search matches the saved title, original filename and available media tags.
+**All categories** removes the category filter; a field's preferred category is
+shown explicitly when preselected. Use **Load more files** to browse additional
+results instead of silently stopping at a fixed number.
+
+Selecting an older asset creates or reuses its media UUID for page fields that
+require one. No file is uploaded or moved: the title, category, public URL and
+SharePoint reference are retained. The combined library shows a shared file once.
+Replacement updates both records together. To delete such a shared file, first
+remove the older entry using the library's **Legacy** source filter, then delete
+the media entry; deletion is blocked until the older reference is removed.
+
 ## Board of Advisors: preview, management and release
 
 Go to **Admin → People → Board**. Only signed-in users with an explicit

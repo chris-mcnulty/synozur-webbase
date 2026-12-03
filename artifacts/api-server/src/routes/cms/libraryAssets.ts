@@ -7,7 +7,9 @@ import {
   mediaTable,
   assetCategoriesTable,
 } from "@workspace/db";
-import { requireAuth } from "../../middlewares/auth";
+import { requireAuth, requireRole } from "../../middlewares/auth";
+import { selectLegacyAsset } from "../../lib/legacyAssetMedia";
+import { audit } from "../../lib/audit";
 
 const router: IRouter = Router();
 
@@ -17,7 +19,8 @@ const ListQuery = z.object({
   search: z.string().trim().min(1).optional(),
   categoryId: z.string().uuid().optional(),
   source: z.enum(["asset", "media", "all"]).default("all"),
-  uncategorized: z.coerce.boolean().optional(),
+  kind: z.enum(["image", "document", "video"]).optional(),
+  uncategorized: z.enum(["true", "false", "1", "0"]).optional().transform(v => v === "true" || v === "1"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(48),
 });
@@ -35,10 +38,15 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid query" });
     return;
   }
-  const { search, categoryId, source, uncategorized, page, pageSize } = parsed.data;
+  const { search, categoryId, source, kind, uncategorized, page, pageSize } = parsed.data;
   const offset = (page - 1) * pageSize;
 
   const assetConditions: SQL[] = [];
+  // Once an older asset is selected it also has a media UUID. Show its
+  // canonical media entry once, not two copies of the same stored file.
+  if (source === "all") {
+    assetConditions.push(sql`not exists (select 1 from ${mediaTable} where ${mediaTable.storageKey} = ${assetsTable.storageKey})`);
+  }
   if (search) {
     const like = `%${search}%`;
     const assetSearch = or(
@@ -55,6 +63,16 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
   }
 
   const mediaConditions: SQL[] = [];
+  if (kind) {
+    const pattern = kind === "image" ? "image/%" : kind === "video" ? "video/%" : null;
+    if (pattern) {
+      assetConditions.push(ilike(assetsTable.mimeType, pattern));
+      mediaConditions.push(ilike(mediaTable.mime, pattern));
+    } else {
+      assetConditions.push(sql`${assetsTable.mimeType} not like 'image/%' and ${assetsTable.mimeType} not like 'video/%' and ${assetsTable.mimeType} not like 'audio/%'`);
+      mediaConditions.push(sql`${mediaTable.mime} not like 'image/%' and ${mediaTable.mime} not like 'video/%' and ${mediaTable.mime} not like 'audio/%'`);
+    }
+  }
   if (search) {
     const like = `%${search}%`;
     const mediaSearch = or(
@@ -94,13 +112,13 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
             .select()
             .from(assetsTable)
             .where(assetWhere)
-            .orderBy(desc(assetsTable.uploadedAt))
+            .orderBy(desc(assetsTable.uploadedAt), desc(assetsTable.storageKey))
             .limit(pageSize)
             .offset(offset)
         : db
             .select()
             .from(assetsTable)
-            .orderBy(desc(assetsTable.uploadedAt))
+            .orderBy(desc(assetsTable.uploadedAt), desc(assetsTable.storageKey))
             .limit(pageSize)
             .offset(offset)
       : Promise.resolve([]),
@@ -110,13 +128,13 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
             .select()
             .from(mediaTable)
             .where(mediaWhere)
-            .orderBy(desc(mediaTable.createdAt))
+            .orderBy(desc(mediaTable.createdAt), desc(mediaTable.storageKey))
             .limit(pageSize)
             .offset(offset)
         : db
             .select()
             .from(mediaTable)
-            .orderBy(desc(mediaTable.createdAt))
+            .orderBy(desc(mediaTable.createdAt), desc(mediaTable.storageKey))
             .limit(pageSize)
             .offset(offset)
       : Promise.resolve([]),
@@ -206,10 +224,20 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
     });
   }
 
-  items.sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : -1));
+  items.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || b.storageKey.localeCompare(a.storageKey));
 
   const total = Number(assetTotal) + Number(mediaTotal);
   res.json({ items, total, page, pageSize });
 });
+
+router.post("/cms/library-assets/asset/:id/media", requireAuth,
+  requireRole("admin", "editor", "author", "contributor"), async (req, res) => {
+    const parsed = z.coerce.number().int().min(1).max(2147483647).safeParse(req.params.id);
+    if (!parsed.success) { res.status(400).json({ error: "Invalid asset identifier." }); return; }
+    const row = await selectLegacyAsset(parsed.data, req.authedUser!.id);
+    if (!row) { res.status(404).json({ error: "Asset not found." }); return; }
+    await audit({ actorId: req.authedUser!.id, action: "asset.media.select", entity: "asset", entityId: String(parsed.data) });
+    res.json(row);
+  });
 
 export default router;

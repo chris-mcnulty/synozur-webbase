@@ -182,6 +182,7 @@ export * from "./listCmsPostsSortDir";
 export * from "./listCmsUsersParams";
 export * from "./listCmsUsersScope";
 export * from "./listInsightsParams";
+export * from "./listLibraryAssetsKind";
 export * from "./listLibraryAssetsParams";
 export * from "./listLibraryAssetsSource";
 export * from "./listPolarisEpisodesParams";

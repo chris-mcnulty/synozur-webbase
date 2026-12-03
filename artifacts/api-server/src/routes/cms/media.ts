@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { and, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { db, mediaTable, assetCategoriesTable } from "@workspace/db";
+import { db, mediaTable, assetsTable, assetCategoriesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../../middlewares/auth";
 import { ObjectStorageService } from "../../lib/objectStorage";
 import { audit } from "../../lib/audit";
@@ -400,6 +400,13 @@ router.delete(
     });
     if (!row) {
       res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const sharedAsset = await db.query.assetsTable.findFirst({
+      where: eq(assetsTable.storageKey, row.storageKey),
+    });
+    if (sharedAsset) {
+      res.status(409).json({ error: "This file is also used by an older asset entry. In the Asset Library, filter the source to Legacy and remove that entry before deleting this media file." });
       return;
     }
     if (row.speFileId) {

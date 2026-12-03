@@ -5051,6 +5051,16 @@ export type CmsListCollateralParams = {
 };
 
 export type ListLibraryAssetsParams = {
+  /**
+   * @minimum 1
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  kind?: ListLibraryAssetsKind;
   search?: string;
   categoryId?: string;
   source?: ListLibraryAssetsSource;
@@ -5059,6 +5069,15 @@ export type ListLibraryAssetsParams = {
    */
   uncategorized?: boolean;
 };
+
+export type ListLibraryAssetsKind =
+  (typeof ListLibraryAssetsKind)[keyof typeof ListLibraryAssetsKind];
+
+export const ListLibraryAssetsKind = {
+  image: "image",
+  document: "document",
+  video: "video",
+} as const;
 
 export type ListLibraryAssetsSource =
   (typeof ListLibraryAssetsSource)[keyof typeof ListLibraryAssetsSource];

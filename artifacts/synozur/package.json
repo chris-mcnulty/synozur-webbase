@@ -12,6 +12,7 @@
     "test:artifact-path": "node --test lib/artifactPath.test.mjs",
     "test:experiments-bucket": "tsx --test src/lib/experiments-bucket.test.ts",
     "test:media-labels": "tsx --test src/lib/media-labels.test.ts",
+    "test:picker-media": "tsx --test src/lib/picker-media.test.ts",
     "test:suggestion-guard": "tsx --test src/lib/suggestion-guard.test.ts",
     "test:attribution": "tsx --test src/lib/attribution.test.ts",
     "test:orion-traffic-window": "tsx --test src/lib/orion-traffic-window.test.ts",

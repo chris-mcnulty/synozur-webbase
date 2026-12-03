@@ -72,6 +72,9 @@ export async function replacementFixture(page: Page, item: LibraryAssetItem = or
     else if (method === "GET" && path === "/api/auth/me") json = user;
     else if (method === "GET" && path === "/api/admin/me") json = { authorized: roles.includes("admin"), email: user.email };
     else if (method === "GET" && path === "/api/site-settings") json = {};
+    else if (method === "GET" && path === `/api/cms/library-assets/${item.source}/${encodeURIComponent(item.id)}/usage`) {
+      json = { items: [], total: 0, warnings: [] };
+    }
     else if (method === "GET" && path === "/api/cms/library/assets") {
       listReads++;
       json = { items: [stored], total: 1 };

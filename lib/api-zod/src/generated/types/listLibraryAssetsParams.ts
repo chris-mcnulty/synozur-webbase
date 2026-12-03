@@ -5,9 +5,20 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ListLibraryAssetsKind } from "./listLibraryAssetsKind";
 import type { ListLibraryAssetsSource } from "./listLibraryAssetsSource";
 
 export type ListLibraryAssetsParams = {
+  /**
+   * @minimum 1
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  kind?: ListLibraryAssetsKind;
   search?: string;
   categoryId?: string;
   source?: ListLibraryAssetsSource;

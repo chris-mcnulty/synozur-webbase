@@ -28,7 +28,7 @@
     "backfill:media-categories": "tsx src/scripts/backfillMediaCategories.ts",
     "backfill:post-body-html": "tsx src/scripts/backfillPostBodyHtml.ts",
     "backfill:media-document-names": "tsx src/scripts/backfillMediaDocumentNames.ts",
-    "test:asset-replacement": "node --import tsx --test src/lib/assetReplacement.test.ts",
+    "test:asset-replacement": "node --import tsx --test src/lib/assetReplacement.test.ts src/routes/cms/libraryAssets.test.ts",
     "test:asset-usage": "node --experimental-test-module-mocks --import tsx --test src/lib/assetUsage.test.ts src/routes/assetUsage.test.ts",
     "test:media-ai-suggest": "node --import tsx --test src/lib/mediaAiSuggest.test.ts",
     "test:media-document-names": "node --import tsx --test src/lib/mediaDocumentNames.test.ts",

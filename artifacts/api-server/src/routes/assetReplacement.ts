@@ -1,6 +1,6 @@
 import express, { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, assetsTable, mediaTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { SpeAssetStorageBackend } from "../lib/storage/speBackend";
@@ -62,8 +62,12 @@ router.put(
       res.status(404).json({ error: "Asset not found." });
       return;
     }
+    const sharedMedia = source === "asset"
+      ? await db.query.mediaTable.findFirst({ where: eq(mediaTable.storageKey, row.storageKey) })
+      : null;
+    const effectiveRow = sharedMedia ?? row;
     // Only stable application-served object URLs support safe replacement.
-    const publicUrl = "publicUrl" in row ? row.publicUrl : null;
+    const publicUrl = "publicUrl" in effectiveRow ? effectiveRow.publicUrl : null;
     if (!row.storageKey.startsWith("/objects/") ||
         (publicUrl && publicUrl !== row.storageKey &&
           publicUrl !== `/api/storage${row.storageKey}`)) {
@@ -76,7 +80,7 @@ router.put(
       filename = decodeURIComponent(req.get("x-file-name") ?? "");
       if (!Buffer.isBuffer(req.body)) throw new Error("Upload the replacement as file bytes.");
       metadata = await validateAssetReplacement(
-        { mime: "mime" in row ? row.mime : row.mimeType, originalName: row.originalName },
+        { mime: "mime" in effectiveRow ? effectiveRow.mime : effectiveRow.mimeType, originalName: effectiveRow.originalName },
         filename, req.get("x-file-type") ?? "", req.body,
       );
     } catch (err) {
@@ -98,20 +102,26 @@ router.put(
             speFileId: uploaded.speFileId, speContainerId: uploaded.speContainerId,
             replacedAt: new Date(), originalName: filename,
           };
-          // Compare-and-swap protects against two replacements completing out of order.
-          const changed = source === "media"
-            ? await db.update(mediaTable).set({
-                ...overlay, mime: metadata.mime, byteSize: req.body.length,
-                width: metadata.width, height: metadata.height,
-              }).where(and(eq(mediaTable.id, id),
-                row.speFileId ? eq(mediaTable.speFileId, row.speFileId) : isNull(mediaTable.speFileId),
-              )).returning({ id: mediaTable.id })
-            : await db.update(assetsTable).set({
-                ...overlay, filename, mimeType: metadata.mime, size: req.body.length,
-              }).where(and(eq(assetsTable.id, Number(id)),
-                row.speFileId ? eq(assetsTable.speFileId, row.speFileId) : isNull(assetsTable.speFileId),
-              )).returning({ id: assetsTable.id });
-          return changed.length > 0;
+          return db.transaction(async (tx) => {
+            await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${row.storageKey}, 0))`);
+            const target = source === "media"
+              ? await tx.query.mediaTable.findFirst({ where: eq(mediaTable.id, id) })
+              : await tx.query.assetsTable.findFirst({ where: eq(assetsTable.id, Number(id)) });
+            if (!target) return false;
+            const currentMedia = await tx.query.mediaTable.findFirst({ where: eq(mediaTable.storageKey, row.storageKey) });
+            const current = currentMedia ?? target;
+            if (current.speFileId !== effectiveRow.speFileId) return false;
+            // A selected legacy asset and its UUID reference describe the
+            // same file. Switch both pointers atomically, keeping all links valid.
+            await tx.update(mediaTable).set({
+              ...overlay, mime: metadata.mime, byteSize: req.body.length,
+              width: metadata.width, height: metadata.height,
+            }).where(eq(mediaTable.storageKey, row.storageKey));
+            await tx.update(assetsTable).set({
+              ...overlay, filename, mimeType: metadata.mime, size: req.body.length,
+            }).where(eq(assetsTable.storageKey, row.storageKey));
+            return true;
+          });
         },
         discard: async (uploaded) => {
           try { await storage.deleteObject(uploaded); }
