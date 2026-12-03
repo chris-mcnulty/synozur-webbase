@@ -601,3 +601,9 @@ This document (`admin-guide.md`) is the canonical admin reference for the Synozu
 - [ ] Have I updated [Site Configuration](#site-configuration) for any new `site_settings` columns?
 - [ ] Have I updated the appropriate content or integration section if applicable?
 - [ ] Have I updated the [Seed scripts](#seed-scripts) table if a new script was added?
+
+## Orion direct connection after the hostname change
+
+Set the server-only `ORION_BASE_URL` to `https://orion.synozur.com`. Keep the existing `ORION_PORTAL_KEY` in the server secret store; do not place it in browser code or logs. The shared client also translates the exact retired HTTPS production origin to Orion before making a request, so an older base setting does not depend on a cross-host redirect. Custom/preview bases and missing-configuration behavior are unchanged. Unexpected redirects fail rather than risk losing Authorization.
+
+The traffic route, `Authorization: ApiKey` header, explicit from/to bounds, app-wide scope, and replacement-snapshot reader are unchanged. No synthetic pageviews or increments are introduced. A failed refresh retains the last successful snapshot with its existing stale warning. Run `pnpm --filter @workspace/api-server test:orion-traffic` before merging. Merge and publishing are separate owner actions; this change does not update production settings or publish either app.

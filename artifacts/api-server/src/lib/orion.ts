@@ -1,7 +1,8 @@
 import { logger } from "./logger";
 import { createOrionTrafficReader } from "./orionTraffic";
+import { fetchOrionDirect, resolveOrionBaseUrl } from "./orionConnection";
 
-const ORION_BASE = (process.env.ORION_BASE_URL ?? "").replace(/\/$/, "");
+const ORION_BASE = resolveOrionBaseUrl(process.env.ORION_BASE_URL);
 const ORION_KEY = process.env.ORION_PORTAL_KEY ?? "";
 
 // ORION_DOMAIN is a last-resort fallback only (e.g. for the traffic poller
@@ -53,10 +54,7 @@ async function orionFetch<T>(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
-    const res = await fetch(url.toString(), {
-      headers: { Authorization: `ApiKey ${ORION_KEY}` },
-      signal: controller.signal,
-    });
+    const res = await fetchOrionDirect(url.toString(), ORION_KEY, controller.signal);
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       logger.warn({ status: res.status, path, domain, body }, "orion api error");
