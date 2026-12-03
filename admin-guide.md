@@ -15,6 +15,26 @@ API response, crawler content and structured data. Choose **Show** and save to
 restore it. This differs from collapsing a section, which only folds its editor
 fields. Export/import preserves visibility; existing blocks remain visible.
 
+## Replacing an Asset Library file
+
+Open **Library → Assets**, open an asset's preview, and choose **Replace file**.
+Select a file (up to 50 MB), review the existing and replacement filenames, then
+confirm **Replace file everywhere**. This is available to administrators and
+editors for application-served assets, including older PDF assets.
+
+The asset's ID, download URL, title, tags, category and page references are
+preserved. The original filename, size, content type and image dimensions are
+updated. PDFs require another PDF; other supported files require the same file
+type. Unsupported or external asset URLs cannot be replaced in place.
+
+Replacements upload to a unique SharePoint Embedded file first. The asset only
+switches to the new file after a successful upload; failures leave the existing
+file intact. Concurrent replacements report a conflict rather than silently
+overwriting one another. There is no editor undo/version-history action.
+Application download responses require cache revalidation, and image-cache
+entries use the current file identity. Already-downloaded files and older copies
+cached by browsers or third-party services cannot be recalled.
+
 ## Board of Advisors: preview, management and release
 
 Go to **Admin → People → Board**. Only signed-in users with an explicit

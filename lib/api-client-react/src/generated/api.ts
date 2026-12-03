@@ -6688,6 +6688,118 @@ export const useSuggestCmsMediaTitle = <
 };
 
 /**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const getReplaceLibraryAssetFileUrl = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return `/api/cms/library-assets/${source}/${id}/file`;
+};
+
+export const replaceLibraryAssetFile = async (
+  source: "media" | "asset",
+  id: string,
+  replaceLibraryAssetFileBody: Blob,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getReplaceLibraryAssetFileUrl(source, id), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      ...options?.headers,
+    },
+    body: JSON.stringify(replaceLibraryAssetFileBody),
+  });
+};
+
+export const getReplaceLibraryAssetFileMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    TError,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+  TError,
+  { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+  TContext
+> => {
+  const mutationKey = ["replaceLibraryAssetFile"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> }
+  > = (props) => {
+    const { source, id, data } = props ?? {};
+
+    return replaceLibraryAssetFile(source, id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReplaceLibraryAssetFileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>
+>;
+export type ReplaceLibraryAssetFileMutationBody = BodyType<Blob>;
+export type ReplaceLibraryAssetFileMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | void
+>;
+
+/**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const useReplaceLibraryAssetFile = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    TError,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+  TError,
+  { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+  TContext
+> => {
+  return useMutation(getReplaceLibraryAssetFileMutationOptions(options));
+};
+
+/**
  * @summary Update editable metadata for a media item
  */
 export const getUpdateCmsMediaUrl = (id: string) => {

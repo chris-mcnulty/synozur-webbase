@@ -41,6 +41,7 @@ export const mediaTable = pgTable(
     // after the GCS overlap soak (≥30 days post-cutover) per BACKLOG.
     speFileId: text("spe_file_id"),
     speContainerId: text("spe_container_id"),
+    replacedAt: timestamp("replaced_at", { withTimezone: true }),
     // Populated when a migration attempt permanently fails (e.g. Graph 400
     // invalidRequest). Non-null rows are excluded from subsequent migration
     // pages so the runner never loops on the same broken file. An admin can

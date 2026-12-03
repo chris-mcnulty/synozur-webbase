@@ -1537,6 +1537,59 @@ paths:
           description: Foundry request failed
         '503':
           description: Microsoft Foundry is not configured
+  /cms/library-assets/{source}/{id}/file:
+    put:
+      operationId: replaceLibraryAssetFile
+      tags:
+        - CMS Media
+      summary: Replace asset file bytes while preserving its identity and public URL
+      parameters:
+        - in: path
+          name: source
+          required: true
+          schema:
+            type: string
+            enum: [media, asset]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-File-Name
+          required: true
+          description: URI-encoded original filename
+          schema:
+            type: string
+        - in: header
+          name: X-File-Type
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: File replaced; identity, URL, title, tags and category preserved
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Asset changed during upload or does not have a replaceable URL
+        '413':
+          description: Replacement exceeds 50 MB
+        '502':
+          description: SharePoint upload failed; existing file preserved
   /cms/media/{id}:
     patch:
       operationId: updateCmsMedia
@@ -6902,12 +6955,16 @@ components:
           type: integer
     LibraryAssetItem:
       type: object
+      description: Unified library asset. File replacement retains identity and updates replacedAt.
       required:
         - source
         - id
         - storageKey
         - uploadedAt
       properties:
+        replacedAt:
+          type: [string, "null"]
+          format: date-time
         source:
           type: string
           enum:

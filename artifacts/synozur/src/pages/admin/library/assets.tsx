@@ -33,6 +33,7 @@ import {
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { useAdminAccess } from "@/components/admin/AdminGate";
 import { AssetCategoriesModal } from "@/components/admin/AssetCategoriesModal";
+import { ReplaceAssetFile } from "@/components/admin/ReplaceAssetFile";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/asset-kind";
@@ -53,6 +54,7 @@ import {
   useUpdateAsset,
   useDeleteAsset,
   getListLibraryAssetsQueryKey,
+  getListCmsMediaQueryKey,
   type LibraryAssetItem,
   type AssetCategory,
 } from "@workspace/api-client-react";
@@ -70,6 +72,11 @@ function itemUrl(item: LibraryAssetItem, options?: { width?: number }): string {
     resolved = item.storageKey;
   } else {
     resolved = `${BASE_PATH}/api/storage${item.storageKey}`;
+  }
+  // Only previews get a revision query. Copy URL keeps the stable public URL.
+  if (options && item.replacedAt) {
+    const [path, hash] = resolved.split("#");
+    resolved = `${path}${path!.includes("?") ? "&" : "?"}v=${encodeURIComponent(item.replacedAt)}${hash ? `#${hash}` : ""}`;
   }
   return withWidth(resolved, options?.width);
 }
@@ -457,9 +464,13 @@ export default function AssetsLibrary() {
         <DialogContent className="max-w-3xl p-0 overflow-hidden">
           {lightboxItem && (() => {
             const isImage = (lightboxItem.mime ?? "").startsWith("image/");
-            const fullUrl = itemUrl(lightboxItem);
+            const fullUrl = itemUrl(lightboxItem, {});
             const absUrl = absoluteItemUrl(lightboxItem);
             const name = displayName(lightboxItem);
+            const unsavedMetadata = isImage && lightboxItem.source === "media" && (
+              titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+              tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")
+            );
             const cat = lightboxItem.categoryId
               ? categories.find((c) => c.id === lightboxItem.categoryId)
               : lightboxItem.categorySlug
@@ -505,6 +516,21 @@ export default function AssetsLibrary() {
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
+                  {!!access?.isEditorOrAbove && lightboxItem.storageKey.startsWith("/objects/") && (
+                    <ReplaceAssetFile
+                      key={`${lightboxItem.source}:${lightboxItem.id}`}
+                      item={lightboxItem}
+                      disabled={savingDetail || unsavedMetadata}
+                      onReplaced={async () => {
+                        setLightboxItem(null);
+                        await Promise.all([
+                          invalidate(),
+                          qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() }),
+                        ]);
+                      }}
+                    />
+                  )}
+                  {unsavedMetadata && <p className="text-xs text-muted-foreground">Save your title and tag edits before replacing the file.</p>}
                   {isImage && lightboxItem.source === "media" && !!access?.isEditorOrAbove && (() => {
                     const titleChanged = titleDraft.trim() !== (lightboxItem.altText ?? "");
                     const tagsChanged =

@@ -4018,6 +4018,13 @@ export async function runMigrations(): Promise<void> {
         ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}';
     `);
 
+    // File replacement keeps the public path stable while switching SPE bytes.
+    await db.execute(sql`
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS spe_file_id text;
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS spe_container_id text;
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS replaced_at timestamptz;
+      ALTER TABLE media ADD COLUMN IF NOT EXISTS replaced_at timestamptz;
+    `);
     await migratePrivateCustomerPages();
     logger.info("Startup migrations complete");
   } catch (err) {

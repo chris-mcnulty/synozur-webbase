@@ -2326,6 +2326,19 @@ export const SuggestCmsMediaTitleResponse = zod.object({
 });
 
 /**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const ReplaceLibraryAssetFileParams = zod.object({
+  source: zod.enum(["media", "asset"]),
+  id: zod.coerce.string(),
+});
+
+export const ReplaceLibraryAssetFileHeader = zod.object({
+  "X-File-Name": zod.string().describe("URI-encoded original filename"),
+  "X-File-Type": zod.string(),
+});
+
+/**
  * @summary Update editable metadata for a media item
  */
 export const UpdateCmsMediaParams = zod.object({
@@ -5491,26 +5504,33 @@ export const ListLibraryAssetsQueryParams = zod.object({
 
 export const ListLibraryAssetsResponse = zod.object({
   items: zod.array(
-    zod.object({
-      source: zod.enum(["asset", "media"]),
-      id: zod.string(),
-      storageKey: zod.string(),
-      publicUrl: zod.string().nullish(),
-      mime: zod.string().nullish(),
-      byteSize: zod.number().nullish(),
-      width: zod.number().nullish(),
-      height: zod.number().nullish(),
-      altText: zod.string().nullish(),
-      originalName: zod.string().nullish(),
-      tags: zod
-        .array(zod.string())
-        .optional()
-        .describe("Editor labels (media rows only; legacy assets have none)."),
-      categoryId: zod.string().uuid().nullish(),
-      categorySlug: zod.string().nullish(),
-      categoryLabel: zod.string().nullish(),
-      uploadedAt: zod.coerce.date(),
-    }),
+    zod
+      .object({
+        replacedAt: zod.coerce.date().nullish(),
+        source: zod.enum(["asset", "media"]),
+        id: zod.string(),
+        storageKey: zod.string(),
+        publicUrl: zod.string().nullish(),
+        mime: zod.string().nullish(),
+        byteSize: zod.number().nullish(),
+        width: zod.number().nullish(),
+        height: zod.number().nullish(),
+        altText: zod.string().nullish(),
+        originalName: zod.string().nullish(),
+        tags: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "Editor labels (media rows only; legacy assets have none).",
+          ),
+        categoryId: zod.string().uuid().nullish(),
+        categorySlug: zod.string().nullish(),
+        categoryLabel: zod.string().nullish(),
+        uploadedAt: zod.coerce.date(),
+      })
+      .describe(
+        "Unified library asset. File replacement retains identity and updates replacedAt.",
+      ),
   ),
   total: zod.number(),
 });

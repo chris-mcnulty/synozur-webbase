@@ -23,6 +23,9 @@ export const assetsTable = pgTable("assets", {
   mimeType: text("mime_type").notNull(),
   size: integer("size").notNull(),
   storageKey: text("storage_key").notNull(),
+  speFileId: text("spe_file_id"),
+  speContainerId: text("spe_container_id"),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }),
   uploadedBy: text("uploaded_by"),
   category: text("category"),
   categoryId: uuid("category_id").references(() => assetCategoriesTable.id, {

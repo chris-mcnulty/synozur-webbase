@@ -1,0 +1,115 @@
+import express, { Router } from "express";
+import { randomUUID } from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, assetsTable, mediaTable } from "@workspace/db";
+import { requireAuth, requireRole } from "../middlewares/auth";
+import { SpeAssetStorageBackend } from "../lib/storage/speBackend";
+import { audit } from "../lib/audit";
+import { stageAndPublishReplacement, validateAssetReplacement } from "../lib/assetReplacement";
+
+const router = Router();
+const storage = new SpeAssetStorageBackend();
+
+router.put(
+  "/cms/library-assets/:source/:id/file",
+  requireAuth,
+  requireRole("admin", "editor"),
+  express.raw({ type: "application/octet-stream", limit: "50mb" }),
+  async (req, res) => {
+    const source = String(req.params.source);
+    const id = String(req.params.id);
+    if (!["media", "asset"].includes(source) ||
+        (source === "media"
+          ? !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+          : !/^[1-9]\d*$/.test(id) || Number(id) > 2147483647)) {
+      res.status(400).json({ error: "Invalid asset identifier." });
+      return;
+    }
+    const row = source === "media"
+      ? await db.query.mediaTable.findFirst({ where: eq(mediaTable.id, id) })
+      : await db.query.assetsTable.findFirst({ where: eq(assetsTable.id, Number(id)) });
+    if (!row) {
+      res.status(404).json({ error: "Asset not found." });
+      return;
+    }
+    // Only stable application-served object URLs support safe replacement.
+    const publicUrl = "publicUrl" in row ? row.publicUrl : null;
+    if (!row.storageKey.startsWith("/objects/") ||
+        (publicUrl && publicUrl !== row.storageKey &&
+          publicUrl !== `/api/storage${row.storageKey}`)) {
+      res.status(409).json({ error: "This asset does not use a replaceable local download URL." });
+      return;
+    }
+    let filename: string;
+    let metadata: Awaited<ReturnType<typeof validateAssetReplacement>>;
+    try {
+      filename = decodeURIComponent(req.get("x-file-name") ?? "");
+      if (!Buffer.isBuffer(req.body)) throw new Error("Upload the replacement as file bytes.");
+      metadata = await validateAssetReplacement(
+        { mime: "mime" in row ? row.mime : row.mimeType, originalName: row.originalName },
+        filename, req.get("x-file-type") ?? "", req.body,
+      );
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Invalid replacement file." });
+      return;
+    }
+    // Upload to a unique SPE path first. Never overwrite or delete the current
+    // file: failed uploads and concurrent edits cannot destroy the original.
+    try {
+      const result = await stageAndPublishReplacement({
+        upload: () => storage.uploadObject({
+          body: req.body, filename, contentType: metadata.mime,
+          documentType: "media", ownerId: `${source}-${id}-${randomUUID()}`,
+          uploadedByUserId: req.authedUser!.id,
+        }),
+        publish: async (uploaded) => {
+          if (!uploaded.speFileId || !uploaded.speContainerId) throw new Error("SharePoint did not return a complete file reference.");
+          const overlay = {
+            speFileId: uploaded.speFileId, speContainerId: uploaded.speContainerId,
+            replacedAt: new Date(), originalName: filename,
+          };
+          // Compare-and-swap protects against two replacements completing out of order.
+          const changed = source === "media"
+            ? await db.update(mediaTable).set({
+                ...overlay, mime: metadata.mime, byteSize: req.body.length,
+                width: metadata.width, height: metadata.height,
+              }).where(and(eq(mediaTable.id, id),
+                row.speFileId ? eq(mediaTable.speFileId, row.speFileId) : isNull(mediaTable.speFileId),
+              )).returning({ id: mediaTable.id })
+            : await db.update(assetsTable).set({
+                ...overlay, filename, mimeType: metadata.mime, size: req.body.length,
+              }).where(and(eq(assetsTable.id, Number(id)),
+                row.speFileId ? eq(assetsTable.speFileId, row.speFileId) : isNull(assetsTable.speFileId),
+              )).returning({ id: assetsTable.id });
+          return changed.length > 0;
+        },
+        discard: async (uploaded) => {
+          try { await storage.deleteObject(uploaded); }
+          catch (err) { req.log.warn({ err }, "Failed to clean up uncommitted replacement"); }
+        },
+      });
+      if (!result.committed) {
+        res.status(409).json({ error: "This asset changed during the upload. Reload it before replacing again." });
+        return;
+      }
+      try {
+        await audit({
+          actorId: req.authedUser!.id, action: "asset.file.replace",
+          entity: source, entityId: id,
+          diff: {
+            before: { speFileId: row.speFileId, speContainerId: row.speContainerId, originalName: row.originalName },
+            after: { speFileId: result.file.speFileId, speContainerId: result.file.speContainerId, originalName: filename, byteSize: req.body.length, mime: metadata.mime },
+          },
+        });
+      } catch (err) {
+        req.log.error({ err, source, id }, "Replacement succeeded but audit logging failed");
+      }
+      res.sendStatus(204);
+    } catch (err) {
+      req.log.error({ err, source, id }, "Asset replacement failed");
+      res.status(502).json({ error: "Replacement failed. The existing file has not been changed." });
+    }
+  },
+);
+
+export default router;

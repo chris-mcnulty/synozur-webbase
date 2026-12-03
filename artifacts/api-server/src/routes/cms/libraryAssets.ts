@@ -154,6 +154,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
     categorySlug: string | null;
     categoryLabel: string | null;
     uploadedAt: string;
+    replacedAt: string | null;
   };
 
   const items: UnifiedItem[] = [];
@@ -179,6 +180,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       categorySlug: cat?.slug ?? r.category ?? null,
       categoryLabel: cat?.label ?? null,
       uploadedAt: r.uploadedAt.toISOString(),
+      replacedAt: r.replacedAt?.toISOString() ?? null,
     });
   }
 
@@ -200,6 +202,7 @@ router.get("/cms/library/assets", requireAuth, async (req, res) => {
       categorySlug: cat?.slug ?? null,
       categoryLabel: cat?.label ?? null,
       uploadedAt: r.createdAt.toISOString(),
+      replacedAt: r.replacedAt?.toISOString() ?? null,
     });
   }
 

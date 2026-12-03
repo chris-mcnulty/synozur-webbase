@@ -1236,7 +1236,12 @@ export const LibraryAssetItemSource = {
   media: "media",
 } as const;
 
+/**
+ * Unified library asset. File replacement retains identity and updates replacedAt.
+ */
 export interface LibraryAssetItem {
+  /** @nullable */
+  replacedAt?: string | null;
   source: LibraryAssetItemSource;
   id: string;
   storageKey: string;
