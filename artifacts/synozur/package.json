@@ -28,6 +28,7 @@
     "test:page-readability": "playwright test --config=playwright.page-readability.config.ts",
     "test:booking-share-image": "playwright test --config=playwright.booking-share-image.config.ts --project=chromium",
     "test:asset-replacement": "playwright test --config=playwright.asset-replacement.config.ts --project=chromium",
+    "test:media-picker": "playwright test --config=playwright.media-picker.config.ts --project=chromium",
     "test:e2e:install": "playwright install chromium"
   },
   "devDependencies": {

@@ -50,7 +50,7 @@ async function fixture(page: Page, image: string | null = original) {
         mime: "image/png", altText: "Storage-only share image", originalName: "Storage only.png" },
       { id: "not-an-image", publicUrl: "/fixture.pdf", storageKey: "/fixture.pdf",
         mime: "application/pdf", altText: "Document", originalName: "Not an image.pdf" },
-    ].map(item => ({ ...item, source: "media", tags: [], uploadedAt: "2020-01-01T00:00:00.000Z" })), total: 3, page: 1, pageSize: 100 };
+    ].map((item) => ({ ...item, source: "media", tags: [], uploadedAt: "2020-01-01T00:00:00.000Z" })), total: 3, page: 1, pageSize: 100 };
     else if (path === "/api/cms/asset-categories") json = { items: [] };
     else if (path.startsWith("/api/storage/")) {
       await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="#314466"/></svg>' });
