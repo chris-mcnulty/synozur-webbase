@@ -25,6 +25,7 @@ import {
   useUpdateCmsMedia,
   getListAssetCategoriesQueryKey,
   getListCmsMediaQueryKey,
+  getListLibraryAssetsQueryKey,
 } from "@workspace/api-client-react";
 import type { MediaItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -44,6 +45,8 @@ import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
 import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
 import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
 import { SuggestTitleTagsButton } from "@/components/admin/MediaAiSuggest";
+import { ReplaceAssetFile } from "@/components/admin/ReplaceAssetFile";
+import { useAdminAccess } from "@/components/admin/AdminGate";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
@@ -115,6 +118,7 @@ export function MediaPickerModal({
   const [edits, setEdits] = useState<Record<string, MediaItem>>({});
   const [titleDraft, setTitleDraft] = useState("");
   const [tagsDraft, setTagsDraft] = useState<string[]>([]);
+  const [previewRevisions, setPreviewRevisions] = useState<Record<string, number>>({});
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Id of the image open in the detail view; AI suggestions for any other
   // image are ignored.
@@ -122,6 +126,16 @@ export function MediaPickerModal({
   lightboxIdRef.current = lightboxItem?.id ?? null;
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { access } = useAdminAccess();
+
+  function previewUrl(item: MediaItem, width?: number) {
+    const resolved = mediaUrl(item, { width });
+    const revision = previewRevisions[item.id];
+    if (!revision || !resolved) return resolved;
+    const url = new URL(resolved, window.location.origin);
+    url.searchParams.set("v", String(revision));
+    return url.toString();
+  }
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -496,7 +510,7 @@ export function MediaPickerModal({
                         data-testid={`media-item-${m.id}`}
                       >
                         {isImage ? (
-                          <MediaImageThumb src={mediaUrl(m, { width: 200 })} name={name} />
+                          <MediaImageThumb src={previewUrl(m, 200)} name={name} />
                         ) : (
                           <MediaFileThumb name={name} mime={m.mime} originalName={m.originalName} />
                         )}
@@ -595,7 +609,7 @@ export function MediaPickerModal({
             {(lightboxItem.mime ?? "").startsWith("image/") && (
               <div className="flex-1 overflow-hidden rounded-md bg-muted/40 flex items-center justify-center min-h-0">
                 <img
-                  src={mediaUrl(lightboxItem)}
+                  src={previewUrl(lightboxItem)}
                   alt={lightboxItem.altText ?? ""}
                   className="max-w-full max-h-[50vh] object-contain"
                 />
@@ -740,6 +754,36 @@ export function MediaPickerModal({
                 </div>
               </>
             </div>
+
+            {!!access?.isEditorOrAbove && lightboxItem.storageKey.startsWith("/objects/") && (
+              <div className="space-y-1">
+                <ReplaceAssetFile
+                  key={lightboxItem.id}
+                  item={{ ...lightboxItem, source: "media", uploadedAt: lightboxItem.createdAt }}
+                  disabled={updateMedia.isPending ||
+                    titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+                    tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")}
+                  onReplaced={async () => {
+                    const id = lightboxItem.id;
+                    setLightboxItem(null);
+                    setPreviewRevisions((previous) => ({ ...previous, [id]: Date.now() }));
+                    setEdits((previous) => {
+                      const next = { ...previous };
+                      delete next[id];
+                      return next;
+                    });
+                    await Promise.all([
+                      qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() }),
+                      qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() }),
+                    ]);
+                  }}
+                />
+                {(titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+                  tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")) && (
+                  <p className="text-xs text-muted-foreground">Save your title and tag edits before replacing the file.</p>
+                )}
+              </div>
+            )}
 
             <DialogFooter className="mt-2">
               <Button

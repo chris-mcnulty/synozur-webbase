@@ -18,6 +18,10 @@ fields. Export/import preserves visibility; existing blocks remain visible.
 ## Replacing an Asset Library file
 
 Open **Library → Assets**, open an asset's preview, and choose **Replace file**.
+The same action is available in the file-picker preview opened while selecting
+a document or image for a page. It appears below the URL and above **Close** /
+**Use this file**. Save any title or tag edits first. After replacement, the
+preview closes and the picker refreshes; select the same asset to use it.
 Select a file (up to 50 MB), review the existing and replacement filenames, then
 confirm **Replace file everywhere**. This is available to administrators and
 editors for application-served assets, including older PDF assets.
