@@ -6,9 +6,39 @@ import { requireAuth, requireRole } from "../middlewares/auth";
 import { SpeAssetStorageBackend } from "../lib/storage/speBackend";
 import { audit } from "../lib/audit";
 import { stageAndPublishReplacement, validateAssetReplacement } from "../lib/assetReplacement";
+import { GetLibraryAssetUsageParams, GetLibraryAssetUsageResponse } from "@workspace/api-zod";
+import { findAssetUsage } from "../lib/assetUsage";
 
 const router = Router();
 const storage = new SpeAssetStorageBackend();
+
+router.get(
+  "/cms/library-assets/:source/:id/usage",
+  requireAuth,
+  requireRole("admin", "editor"),
+  async (req, res): Promise<void> => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const params = GetLibraryAssetUsageParams.safeParse(req.params);
+    if (!params.success ||
+        (params.data.source === "media"
+          ? !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.data.id)
+          : !/^[1-9]\d*$/.test(params.data.id) || Number(params.data.id) > 2147483647)) {
+      res.status(400).json({ error: "Invalid asset identifier." });
+      return;
+    }
+    try {
+      const usage = await findAssetUsage(params.data.source, params.data.id, `${req.protocol}://${req.get("host")}`);
+      if (!usage) {
+        res.status(404).json({ error: "Asset not found." });
+        return;
+      }
+      res.json(GetLibraryAssetUsageResponse.parse(usage));
+    } catch (err) {
+      req.log.error({ err }, "Asset usage lookup failed");
+      res.status(500).json({ error: "Could not load affected content. Retry before replacing the file." });
+    }
+  },
+);
 
 router.put(
   "/cms/library-assets/:source/:id/file",

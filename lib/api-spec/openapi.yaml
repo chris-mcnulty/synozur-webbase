@@ -1537,6 +1537,40 @@ paths:
           description: Foundry request failed
         '503':
           description: Microsoft Foundry is not configured
+  /cms/library-assets/{source}/{id}/usage:
+    get:
+      operationId: getLibraryAssetUsage
+      tags: [CMS Media]
+      summary: List stored content references before replacing a shared file
+      parameters:
+        - in: path
+          name: source
+          required: true
+          schema:
+            type: string
+            enum: [media, asset]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current references, including unpublished content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryAssetUsage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          description: Usage lookup failed; no partial results returned
   /cms/library-assets/{source}/{id}/file:
     put:
       operationId: replaceLibraryAssetFile
@@ -5526,6 +5560,38 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    LibraryAssetUsage:
+      type: object
+      required: [items, total, warnings]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryAssetUsageItem'
+        total:
+          type: integer
+        warnings:
+          type: array
+          items:
+            type: string
+    LibraryAssetUsageItem:
+      type: object
+      required: [kind, id, title, path, status, fields]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        path:
+          type: [string, 'null']
+        status:
+          type: [string, 'null']
+        fields:
+          type: array
+          items:
+            type: string
     RuntimeMetrics:
       type: object
       required: [days, rows, status]

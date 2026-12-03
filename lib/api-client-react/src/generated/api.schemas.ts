@@ -5,6 +5,23 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface LibraryAssetUsageItem {
+  kind: string;
+  id: string;
+  title: string;
+  /** @nullable */
+  path: string | null;
+  /** @nullable */
+  status: string | null;
+  fields: string[];
+}
+
+export interface LibraryAssetUsage {
+  items: LibraryAssetUsageItem[];
+  total: number;
+  warnings: string[];
+}
+
 export interface RuntimeMetricDay {
   day: string;
   samples: number;

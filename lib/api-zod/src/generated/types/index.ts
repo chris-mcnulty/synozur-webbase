@@ -162,6 +162,8 @@ export * from "./ingestTrafficBatchBody";
 export * from "./libraryAssetItem";
 export * from "./libraryAssetItemSource";
 export * from "./libraryAssetListResponse";
+export * from "./libraryAssetUsage";
+export * from "./libraryAssetUsageItem";
 export * from "./linkedCollateralItem";
 export * from "./listAdminExperimentsResponse";
 export * from "./listAdminFormSubmissionsParams";

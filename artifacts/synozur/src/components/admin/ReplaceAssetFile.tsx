@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Upload } from "lucide-react";
-import type { LibraryAssetItem } from "@workspace/api-client-react";
+import { getGetLibraryAssetUsageQueryKey, useGetLibraryAssetUsage, type LibraryAssetItem } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -17,12 +17,17 @@ export function ReplaceAssetFile({ item, disabled, onReplaced }: {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const usage = useGetLibraryAssetUsage(item.source, item.id, {
+    query: { queryKey: getGetLibraryAssetUsageQueryKey(item.source, item.id), enabled: Boolean(file), staleTime: 0, gcTime: 0, retry: false, refetchOnMount: "always" },
+  });
+  useEffect(() => { setFile(null); }, [item.source, item.id]);
+  const usageReady = Boolean(usage.data) && !usage.isFetching && !usage.isError;
   const { toast } = useToast();
   const isPdf = item.mime === "application/pdf" || /\.pdf$/i.test(item.originalName ?? "");
   const type = (selected: File) => selected.type || (/\.pdf$/i.test(selected.name) ? "application/pdf" : "application/octet-stream");
 
   async function replace() {
-    if (!file || busy) return;
+    if (!file || busy || !usageReady) return;
     setBusy(true);
     try {
       const response = await fetch(`${BASE_PATH}/api/cms/library-assets/${item.source}/${encodeURIComponent(item.id)}/file`, {
@@ -72,7 +77,7 @@ export function ReplaceAssetFile({ item, disabled, onReplaced }: {
         <Upload className="mr-1.5 h-3.5 w-3.5" /> Replace file
       </Button>
       <Dialog open={Boolean(file)} onOpenChange={(open) => { if (!open && !busy) setFile(null); }}>
-        <DialogContent
+        <DialogContent className="max-h-[90dvh] overflow-y-auto"
           onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
           onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}
         >
@@ -87,10 +92,49 @@ export function ReplaceAssetFile({ item, disabled, onReplaced }: {
             <div><dt className="font-medium">Existing asset</dt><dd className="break-all text-muted-foreground">{mediaDisplayName(item)} — {item.originalName}{item.byteSize != null ? ` (${formatBytes(item.byteSize)})` : ""}</dd></div>
             <div><dt className="font-medium">Replacement file</dt><dd className="break-all text-muted-foreground">{file?.name} ({formatBytes(file?.size ?? 0)})</dd></div>
           </dl>
+          <section aria-label="Affected content" aria-live="polite" className="space-y-2 text-sm">
+            <h3 className="font-medium">Affected pages and resources</h3>
+            {usage.isFetching || usage.isPending ? (
+              <p role="status" className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking where this file is used…
+              </p>
+            ) : usage.isError ? (
+              <div role="alert" className="space-y-2">
+                <p className="text-destructive">Could not load affected content. Retry before replacing this file.</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void usage.refetch()}>Retry usage lookup</Button>
+              </div>
+            ) : usage.data ? (
+              <>
+                <p className="text-muted-foreground">
+                  {usage.data.total === 0
+                    ? "No references found in current stored site content. Direct links shared elsewhere will still serve the replacement."
+                    : `${usage.data.total} page or resource record${usage.data.total === 1 ? "" : "s"} reference this file. Repeated uses within each record are grouped below.`}
+                </p>
+                {usage.data.items.length > 0 && (
+                  <ul className="max-h-56 space-y-3 overflow-y-auto rounded-md border p-3" data-testid="asset-usage-list">
+                    {usage.data.items.map((entry) => (
+                      <li key={`${entry.kind}:${entry.id}`} className="break-words">
+                        <div className="font-medium">
+                          {entry.path ? <a className="underline" href={`${BASE_PATH}${entry.path}`} target="_blank" rel="noopener noreferrer">{entry.title}</a> : entry.title}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {entry.kind}{entry.status ? ` · ${entry.status}` : ""}{entry.path ? ` · ${entry.path}` : ""}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          Used in: {entry.fields.map((field) => field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")).join(", ")}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {usage.data.warnings.map((warning) => <p key={warning} className="text-xs text-muted-foreground">{warning}</p>)}
+              </>
+            ) : null}
+          </section>
           <p className="text-xs text-muted-foreground">Keep this window open until the upload finishes. Files already downloaded or cached by external services cannot be recalled.</p>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setFile(null)}>Cancel</Button>
-            <Button type="button" disabled={busy} onClick={replace} data-testid="button-confirm-replace-file">
+            <Button type="button" disabled={busy || !usageReady} onClick={replace} data-testid="button-confirm-replace-file">
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {busy ? "Replacing…" : "Replace file everywhere"}
             </Button>

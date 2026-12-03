@@ -2326,6 +2326,29 @@ export const SuggestCmsMediaTitleResponse = zod.object({
 });
 
 /**
+ * @summary List stored content references before replacing a shared file
+ */
+export const GetLibraryAssetUsageParams = zod.object({
+  source: zod.enum(["media", "asset"]),
+  id: zod.coerce.string(),
+});
+
+export const GetLibraryAssetUsageResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      kind: zod.string(),
+      id: zod.string(),
+      title: zod.string(),
+      path: zod.string().nullable(),
+      status: zod.string().nullable(),
+      fields: zod.array(zod.string()),
+    }),
+  ),
+  total: zod.number(),
+  warnings: zod.array(zod.string()),
+});
+
+/**
  * @summary Replace asset file bytes while preserving its identity and public URL
  */
 export const ReplaceLibraryAssetFileParams = zod.object({

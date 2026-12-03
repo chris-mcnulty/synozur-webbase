@@ -119,6 +119,7 @@ import type {
   IngestTrafficBatch202,
   IngestTrafficBatchBody,
   LibraryAssetListResponse,
+  LibraryAssetUsage,
   ListAdminExperimentsResponse,
   ListAdminFormSubmissionsParams,
   ListAdminPrivateCustomerPages200,
@@ -6686,6 +6687,125 @@ export const useSuggestCmsMediaTitle = <
 > => {
   return useMutation(getSuggestCmsMediaTitleMutationOptions(options));
 };
+
+/**
+ * @summary List stored content references before replacing a shared file
+ */
+export const getGetLibraryAssetUsageUrl = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return `/api/cms/library-assets/${source}/${id}/usage`;
+};
+
+export const getLibraryAssetUsage = async (
+  source: "media" | "asset",
+  id: string,
+  options?: RequestInit,
+): Promise<LibraryAssetUsage> => {
+  return customFetch<LibraryAssetUsage>(
+    getGetLibraryAssetUsageUrl(source, id),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLibraryAssetUsageQueryKey = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return [`/api/cms/library-assets/${source}/${id}/usage`] as const;
+};
+
+export const getGetLibraryAssetUsageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+>(
+  source: "media" | "asset",
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLibraryAssetUsageQueryKey(source, id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLibraryAssetUsage>>
+  > = ({ signal }) =>
+    getLibraryAssetUsage(source, id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(source && id),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLibraryAssetUsageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLibraryAssetUsage>>
+>;
+export type GetLibraryAssetUsageQueryError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | void
+>;
+
+/**
+ * @summary List stored content references before replacing a shared file
+ */
+
+export function useGetLibraryAssetUsage<
+  TData = Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+>(
+  source: "media" | "asset",
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLibraryAssetUsageQueryOptions(source, id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Replace asset file bytes while preserving its identity and public URL
