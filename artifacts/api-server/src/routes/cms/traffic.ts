@@ -7,6 +7,7 @@ import {
   trafficSessionsTable,
   trafficPageviewsTable,
   trafficEventsTable,
+  landingPagesTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../../middlewares/auth";
 
@@ -86,14 +87,113 @@ function applyPropertySession(f: ParsedFilters, where: SQL[]): void {
   where.push(inArray(trafficSessionsTable.sourceSystem, slugs));
 }
 
+export interface NormalizedPathFilter {
+  value: string;
+  exactOnly: boolean;
+}
+
+/**
+ * Normalize a user-supplied path filter:
+ * - trims whitespace
+ * - strips scheme+host if a full URL was pasted
+ * - strips query string / hash fragments
+ * - lowercases and removes trailing slashes (except root "/")
+ * Root "/" matches exact root only so filtering by "/" isolates the homepage
+ * instead of matching every path containing a slash.
+ */
+export function normalizePathFilter(raw?: string | null): NormalizedPathFilter | null {
+  if (!raw) return null;
+  let s = raw.trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      s = new URL(s).pathname;
+    } catch {
+      s = s.replace(/^https?:\/\/[^/]+/i, "");
+    }
+  }
+  s = s.split(/[?#]/, 1)[0] ?? "";
+  s = s.trim();
+  if (!s) return null;
+  if (/^\/+$/.test(s)) {
+    return { value: "/", exactOnly: true };
+  }
+  s = s.replace(/\/+$/, "").toLowerCase();
+  if (!s) return { value: "/", exactOnly: true };
+  return { value: s, exactOnly: false };
+}
+
+function canonicalPathSql(
+  col: typeof trafficPageviewsTable.path | typeof trafficEventsTable.path,
+): SQL<string> {
+  return sql<string>`COALESCE(NULLIF(regexp_replace(CASE WHEN ${col} LIKE 'http%' THEN regexp_replace(${col}, '^https?://[^/]+', '') ELSE ${col} END, '/+$', ''), ''), '/')`;
+}
+
+function pathMatchCondition(
+  col: typeof trafficPageviewsTable.path | typeof trafficEventsTable.path,
+  norm: NormalizedPathFilter,
+): SQL {
+  const canonical = canonicalPathSql(col);
+  if (norm.exactOnly) {
+    return sql`lower(${canonical}) = ${norm.value}`;
+  }
+  return sql`strpos(lower(${canonical}), ${norm.value}) > 0`;
+}
+
+function landingPagePathCondition(
+  col: typeof trafficPageviewsTable.path | typeof trafficEventsTable.path,
+): SQL {
+  const canonical = canonicalPathSql(col);
+  return sql`exists (
+    select 1
+    from ${landingPagesTable}
+    where ${landingPagesTable.deletedAt} is null
+      and lower(${canonical}) = '/' || lower(trim(both '/' from ${landingPagesTable.slug}))
+  )`;
+}
+
+function pageviewPageTypeCondition(pageType: string): SQL {
+  if (pageType === "landing-page") {
+    return sql`(${trafficPageviewsTable.pageType} = 'landing-page' or ${landingPagePathCondition(trafficPageviewsTable.path)})`;
+  }
+  return eq(trafficPageviewsTable.pageType, pageType);
+}
+
+function hasPageviewScopeFilter(f: ParsedFilters): boolean {
+  return Boolean(normalizePathFilter(f.path)) || Boolean(f.pageType?.trim());
+}
+
+function sessionPageviewScopeCondition(f: ParsedFilters, window: Window): SQL | null {
+  const normPath = normalizePathFilter(f.path);
+  const pageType = f.pageType?.trim() || null;
+  if (!normPath && !pageType) return null;
+
+  const pvConds: SQL[] = [
+    eq(trafficPageviewsTable.sessionId, trafficSessionsTable.id),
+    gte(trafficPageviewsTable.viewedAt, window.from),
+    lte(trafficPageviewsTable.viewedAt, window.to),
+  ];
+  if (pageType) pvConds.push(pageviewPageTypeCondition(pageType));
+  if (normPath) pvConds.push(pathMatchCondition(trafficPageviewsTable.path, normPath));
+  applyPropertyPageview(f, pvConds);
+
+  return sql`exists (
+    select 1
+    from ${trafficPageviewsTable}
+    where ${and(...pvConds)}
+  )`;
+}
+
 /** Build the WHERE clause for joined pageview+session queries. */
 function pageviewFilters(f: ParsedFilters, window: Window): SQL[] {
   const where: SQL[] = [
     gte(trafficPageviewsTable.viewedAt, window.from),
     lte(trafficPageviewsTable.viewedAt, window.to),
   ];
-  if (f.pageType) where.push(eq(trafficPageviewsTable.pageType, f.pageType));
-  if (f.path) where.push(eq(trafficPageviewsTable.path, f.path));
+  const pageType = f.pageType?.trim();
+  const normPath = normalizePathFilter(f.path);
+  if (pageType) where.push(pageviewPageTypeCondition(pageType));
+  if (normPath) where.push(pathMatchCondition(trafficPageviewsTable.path, normPath));
   if (f.country) where.push(eq(trafficSessionsTable.country, f.country.toUpperCase()));
   if (f.device) where.push(eq(trafficSessionsTable.deviceType, f.device));
   if (f.browser) where.push(eq(trafficSessionsTable.browserName, f.browser));
@@ -105,11 +205,20 @@ function pageviewFilters(f: ParsedFilters, window: Window): SQL[] {
 }
 
 function sessionFilters(f: ParsedFilters, window: Window): SQL[] {
-  // Sessions are attributed at first-touch — use firstSeenAt for the window.
-  const where: SQL[] = [
-    gte(trafficSessionsTable.firstSeenAt, window.from),
-    lte(trafficSessionsTable.firstSeenAt, window.to),
-  ];
+  const pvScope = sessionPageviewScopeCondition(f, window);
+  const where: SQL[] = [];
+  if (pvScope) {
+    // When path or pageType is active, scope sessions to those with a
+    // matching pageview in the selected window so totals and breakdowns stay
+    // consistent with pageviews and timeseries.
+    where.push(pvScope);
+  } else {
+    // Sessions are attributed at first-touch — use firstSeenAt for the window.
+    where.push(
+      gte(trafficSessionsTable.firstSeenAt, window.from),
+      lte(trafficSessionsTable.firstSeenAt, window.to),
+    );
+  }
   if (f.country) where.push(eq(trafficSessionsTable.country, f.country.toUpperCase()));
   if (f.device) where.push(eq(trafficSessionsTable.deviceType, f.device));
   if (f.browser) where.push(eq(trafficSessionsTable.browserName, f.browser));
@@ -184,33 +293,29 @@ router.get("/cms/traffic/by-property", ...adminOnly, async (req, res) => {
   if (!f) return;
   const window = resolveWindow(f);
 
-  // Honor every non-property filter via the shared sessionFilters() so the
-  // breakdown stays consistent with the overview / pages / sources cards.
-  // Path and pageType, however, live on pageviews — apply those by joining.
-  const sessWhere = sessionFilters(f, window);
-  const needsPageviewJoin = Boolean(f.path) || Boolean(f.pageType);
+  // Honor every filter via the shared pageviewFilters()/sessionFilters() so
+  // the breakdown stays consistent with the overview / pages / sources cards.
+  const needsPageviewJoin = hasPageviewScopeFilter(f);
 
   let rows;
   if (needsPageviewJoin) {
-    const pvWhere: SQL[] = [];
-    if (f.path) pvWhere.push(eq(trafficPageviewsTable.path, f.path));
-    if (f.pageType) pvWhere.push(eq(trafficPageviewsTable.pageType, f.pageType));
     rows = await db
-      .selectDistinct({
+      .select({
         slug: trafficSessionsTable.sourceSystem,
         sessions: countDistinct(trafficSessionsTable.id),
         uniqueVisitors: countDistinct(trafficSessionsTable.ipHash),
         pageviews: sql<number>`coalesce(sum(${trafficPageviewsTable.pageviewCount}), 0)::int`,
       })
-      .from(trafficSessionsTable)
+      .from(trafficPageviewsTable)
       .innerJoin(
-        trafficPageviewsTable,
+        trafficSessionsTable,
         eq(trafficPageviewsTable.sessionId, trafficSessionsTable.id),
       )
-      .where(and(...sessWhere, ...pvWhere))
+      .where(and(...pageviewFilters(f, window)))
       .groupBy(trafficSessionsTable.sourceSystem)
       .orderBy(desc(countDistinct(trafficSessionsTable.id)));
   } else {
+    const sessWhere = sessionFilters(f, window);
     rows = await db
       .select({
         slug: trafficSessionsTable.sourceSystem,
@@ -267,10 +372,9 @@ router.get("/cms/traffic/pages", ...adminOnly, async (req, res) => {
   const window = resolveWindow(f);
   const pvWhere = pageviewFilters(f, window);
 
-  // Normalize any legacy absolute-URL paths (Wix one-time import) at query
-  // time so they collapse with native relative paths until the production
-  // data migration has been confirmed complete.
-  const canonicalPath = sql<string>`CASE WHEN ${trafficPageviewsTable.path} LIKE 'http%' THEN regexp_replace(${trafficPageviewsTable.path}, '^https?://[^/]+', '') ELSE ${trafficPageviewsTable.path} END`;
+  // Normalize any legacy absolute-URL paths (Wix one-time import) and
+  // trailing slashes at query time so they collapse with native relative paths.
+  const canonicalPath = canonicalPathSql(trafficPageviewsTable.path);
 
   const rows = await db
     .select({
@@ -407,31 +511,69 @@ router.get("/cms/traffic/ai-crawlers", ...adminOnly, async (req, res) => {
   const f = parseFilters(req, res);
   if (!f) return;
   const window = resolveWindow(f);
-  // Override bot filter for this endpoint — we always want bots here, not humans.
-  const sessWhere: SQL[] = [
-    gte(trafficSessionsTable.firstSeenAt, window.from),
-    lte(trafficSessionsTable.firstSeenAt, window.to),
-    eq(trafficSessionsTable.isBot, true),
-  ];
-  applyPropertySession(f, sessWhere);
+  const needsPageviewScope = hasPageviewScopeFilter(f);
 
-  const byBot = await db
-    .select({
-      botName: sql<string>`coalesce(${trafficSessionsTable.botName}, 'unknown')`,
-      botCategory: sql<string>`coalesce(${trafficSessionsTable.botCategory}, 'other')`,
-      sessions: sql<number>`count(*)::int`,
-      pageviews: sql<number>`coalesce(sum(${trafficSessionsTable.pageviewCount}), 0)::int`,
-    })
-    .from(trafficSessionsTable)
-    .where(and(...sessWhere))
-    .groupBy(trafficSessionsTable.botName, trafficSessionsTable.botCategory)
-    .orderBy(desc(sql`count(*)`))
-    .limit(50);
+  // Override bot filter for this endpoint — we always want bots here, not humans.
+  let byBot;
+  if (needsPageviewScope) {
+    const pvBotWhere: SQL[] = [
+      gte(trafficPageviewsTable.viewedAt, window.from),
+      lte(trafficPageviewsTable.viewedAt, window.to),
+      eq(trafficSessionsTable.isBot, true),
+    ];
+    const pageType = f.pageType?.trim();
+    const normPath = normalizePathFilter(f.path);
+    if (pageType) pvBotWhere.push(pageviewPageTypeCondition(pageType));
+    if (normPath) pvBotWhere.push(pathMatchCondition(trafficPageviewsTable.path, normPath));
+    applyPropertyPageview(f, pvBotWhere);
+
+    byBot = await db
+      .select({
+        botName: sql<string>`coalesce(${trafficSessionsTable.botName}, 'unknown')`,
+        botCategory: sql<string>`coalesce(${trafficSessionsTable.botCategory}, 'other')`,
+        sessions: countDistinct(trafficSessionsTable.id),
+        pageviews: sql<number>`coalesce(sum(${trafficPageviewsTable.pageviewCount}), 0)::int`,
+      })
+      .from(trafficPageviewsTable)
+      .innerJoin(
+        trafficSessionsTable,
+        eq(trafficPageviewsTable.sessionId, trafficSessionsTable.id),
+      )
+      .where(and(...pvBotWhere))
+      .groupBy(trafficSessionsTable.botName, trafficSessionsTable.botCategory)
+      .orderBy(desc(countDistinct(trafficSessionsTable.id)))
+      .limit(50);
+  } else {
+    const sessWhere: SQL[] = [
+      gte(trafficSessionsTable.firstSeenAt, window.from),
+      lte(trafficSessionsTable.firstSeenAt, window.to),
+      eq(trafficSessionsTable.isBot, true),
+    ];
+    applyPropertySession(f, sessWhere);
+
+    byBot = await db
+      .select({
+        botName: sql<string>`coalesce(${trafficSessionsTable.botName}, 'unknown')`,
+        botCategory: sql<string>`coalesce(${trafficSessionsTable.botCategory}, 'other')`,
+        sessions: sql<number>`count(*)::int`,
+        pageviews: sql<number>`coalesce(sum(${trafficSessionsTable.pageviewCount}), 0)::int`,
+      })
+      .from(trafficSessionsTable)
+      .where(and(...sessWhere))
+      .groupBy(trafficSessionsTable.botName, trafficSessionsTable.botCategory)
+      .orderBy(desc(sql`count(*)`))
+      .limit(50);
+  }
 
   // AI-platform referrer hits (humans arriving FROM ChatGPT, Gemini, etc).
+  const pvScope = sessionPageviewScopeCondition(f, window);
   const aiReferredHumanWhere: SQL[] = [
-    gte(trafficSessionsTable.firstSeenAt, window.from),
-    lte(trafficSessionsTable.firstSeenAt, window.to),
+    ...(pvScope
+      ? [pvScope]
+      : [
+          gte(trafficSessionsTable.firstSeenAt, window.from),
+          lte(trafficSessionsTable.firstSeenAt, window.to),
+        ]),
     eq(trafficSessionsTable.isBot, false),
     eq(trafficSessionsTable.trafficSource, "ai"),
   ];
@@ -510,7 +652,22 @@ router.get("/cms/traffic/events", ...adminOnly, async (req, res) => {
   if (f.includeBots === "false") evWhere.push(eq(trafficSessionsTable.isBot, false));
   if (f.includeBots === "only") evWhere.push(eq(trafficSessionsTable.isBot, true));
   if (f.country) evWhere.push(eq(trafficSessionsTable.country, f.country.toUpperCase()));
+  if (f.device) evWhere.push(eq(trafficSessionsTable.deviceType, f.device));
+  if (f.browser) evWhere.push(eq(trafficSessionsTable.browserName, f.browser));
   if (f.source) evWhere.push(eq(trafficSessionsTable.trafficSource, f.source));
+  applyPropertySession(f, evWhere);
+
+  const normPath = normalizePathFilter(f.path);
+  if (normPath) {
+    evWhere.push(pathMatchCondition(trafficEventsTable.path, normPath));
+  }
+  const pageType = f.pageType?.trim();
+  if (pageType === "landing-page") {
+    evWhere.push(landingPagePathCondition(trafficEventsTable.path));
+  } else if (pageType) {
+    const pvScope = sessionPageviewScopeCondition(f, window);
+    if (pvScope) evWhere.push(pvScope);
+  }
 
   const byName = await db
     .select({
