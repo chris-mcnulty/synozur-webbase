@@ -20,8 +20,9 @@
  *      Health endpoint and the alert state ("ok" / "page" /
  *      "insufficient-data") flips correctly given the synthesized rates.
  *
- * The Anthropic SDK is stubbed by replacing `anthropic.messages.stream`
- * with a synthetic async iterator. This means the test runs without an
+ * The Anthropic SDK is stubbed by replacing `messages.stream` on the
+ * standard-tier client from the shared AI layer (Microsoft Foundry when
+ * configured, else the Replit interim) with a synthetic async iterator. This means the test runs without an
  * API key, has no network dependency, and pins the marker shape (an SDK
  * upgrade that renames `cache_control` would fail this test rather than
  * silently regress to non-cached billing on production).
@@ -40,12 +41,15 @@ import {
   messages,
   pool,
 } from "@workspace/db";
-import { anthropic } from "@workspace/integrations-anthropic-ai";
 import app from "../app";
+import { getClaudeClient } from "../lib/ai/foundry";
 
 let server: http.Server;
 let baseUrl: string;
-const model = "claude-sonnet-4-6";
+// Requests name an older model on purpose: it must be mapped to the
+// standard tier, and usage rows must record the deployment that answered.
+const requestedModel = "claude-sonnet-4-6";
+let model = "";
 const utcDay = new Date().toISOString().slice(0, 10);
 
 // Captured streamParams from each invocation — the test assertions read
@@ -59,13 +63,14 @@ const streamScript: Array<{
   outputTokens: number;
 }> = [];
 
-const realStream = anthropic.messages.stream.bind(anthropic.messages);
+let stubbedMessages: Record<string, unknown> | null = null;
+let realStream: unknown = null;
 
 function installStub() {
   // Replace `anthropic.messages.stream` with a synthetic async iterator.
   // The script for each call comes off the front of `streamScript` so the
   // tests can pre-program a cold-then-warm sequence.
-  (anthropic.messages as unknown as Record<string, unknown>).stream = (
+  stubbedMessages!.stream = (
     params: Record<string, unknown>,
   ) => {
     captured.push(params);
@@ -120,7 +125,7 @@ function installStub() {
 }
 
 function restoreStub() {
-  (anthropic.messages as unknown as Record<string, unknown>).stream = realStream;
+  if (stubbedMessages) stubbedMessages.stream = realStream;
 }
 
 let convId: string | null = null;
@@ -130,6 +135,10 @@ test.before(async () => {
     server = app.listen(0, "127.0.0.1", () => resolve());
   });
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const target = await getClaudeClient("standard");
+  model = target.model;
+  stubbedMessages = target.client.messages as unknown as Record<string, unknown>;
+  realStream = stubbedMessages.stream;
   installStub();
 
   // Wipe today's rollup row for the model under test so assertions
@@ -168,12 +177,29 @@ test.after(async () => {
 // concatenated text + the conversationId that came out the front of the
 // stream. We don't need the framing layer for these assertions, just
 // "did the request complete and what did the route observe".
+// /ai/chat requires a chat session; mint one (Turnstile is a no-op when
+// TURNSTILE_SECRET_KEY is unset) and reuse its cookie for every call.
+let sessionCookie: string | null = null;
+async function chatCookie(): Promise<string> {
+  if (sessionCookie) return sessionCookie;
+  const res = await fetch(`${baseUrl}/api/ai/sessions/start`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(res.status, 200, `session start failed: ${res.status}`);
+  const setCookie = res.headers.getSetCookie().find((c) => c.startsWith("aicid="));
+  assert.ok(setCookie, "session start must set the aicid cookie");
+  sessionCookie = setCookie.split(";")[0]!;
+  return sessionCookie;
+}
+
 async function postChat(
   body: Record<string, unknown>,
 ): Promise<{ conversationId: string; text: string }> {
   const res = await fetch(`${baseUrl}/api/ai/chat`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", cookie: await chatCookie() },
     body: JSON.stringify(body),
   });
   assert.equal(res.status, 200, `expected 200, got ${res.status}`);
@@ -209,7 +235,7 @@ test("cold-cache run: system block ships with cache_control marker and rollup tr
   });
   captured = [];
 
-  const out = await postChat({ message: "hello", model });
+  const out = await postChat({ message: "hello", model: requestedModel });
   convId = out.conversationId;
   assert.equal(out.text, "cold response");
 
@@ -218,6 +244,7 @@ test("cold-cache run: system block ships with cache_control marker and rollup tr
   // at least one active grounding doc seeded from the homepage Q&A pass; if
   // it doesn't, we can't enforce the system-block assertion. Skip that
   // branch when the dev DB is empty rather than failing spuriously.)
+  assert.equal((captured[0] as { model?: string }).model, model, "older model name maps to the standard deployment");
   const params = captured[0]! as {
     system?: Array<{ type: string; cache_control?: { type: string } }>;
     messages: Array<{ role: string; content: unknown }>;
@@ -264,7 +291,7 @@ test("warm-cache run: prior assistant message carries cache_control and rollup a
 
   const out = await postChat({
     message: "follow-up",
-    model,
+    model: requestedModel,
     conversationId: convId,
   });
   assert.equal(out.text, "warm response");

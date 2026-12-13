@@ -1,30 +1,27 @@
 // Microsoft Foundry vision client used to suggest image titles and tags for
 // the media library. Provider selection (and the owner-approved interim use
-// of Replit Anthropic) lives in imageVision.ts.
+// of Replit Anthropic) lives in imageVision.ts; the Foundry connection and
+// deployment names come from the shared layer in lib/ai/foundry.ts.
 //
 // Configuration (environment):
-//   AZURE_FOUNDRY_ENDPOINT          (secret) resource endpoint, e.g.
-//                                   https://<resource>.openai.azure.com,
-//                                   https://<resource>.services.ai.azure.com,
-//                                   .../models (model-inference API) or
-//                                   .../openai/v1 (v1 API)
+//   AZURE_FOUNDRY_ENDPOINT          (secret) Foundry resource endpoint
 //   AZURE_FOUNDRY_API_KEY           (secret) key for that resource
-//   AZURE_FOUNDRY_VISION_DEPLOYMENT deployment / model name of a
-//                                   vision-capable model (e.g. gpt-4o)
-//   AZURE_FOUNDRY_API_VERSION       optional; defaults per endpoint style
+//   AZURE_FOUNDRY_VISION_DEPLOYMENT optional; vision-capable deployment,
+//                                   defaults to gpt-6-luna-1
+// Requests go to the OpenAI-style v1 API (<endpoint>/openai/v1) with the
+// deployment sent as `model`.
+import {
+  foundryConnection,
+  foundryDeployment,
+  type FoundryConnection,
+} from "./ai/foundry";
 
 export interface FoundryVisionConfig {
-  endpoint: string;
-  apiKey: string;
+  connection: FoundryConnection;
   deployment: string;
-  apiVersion: string | null;
 }
 
-const REQUIRED_KEYS = [
-  "AZURE_FOUNDRY_ENDPOINT",
-  "AZURE_FOUNDRY_API_KEY",
-  "AZURE_FOUNDRY_VISION_DEPLOYMENT",
-] as const;
+const REQUIRED_KEYS = ["AZURE_FOUNDRY_ENDPOINT", "AZURE_FOUNDRY_API_KEY"] as const;
 
 export function missingFoundryVisionKeys(env: NodeJS.ProcessEnv = process.env): string[] {
   return REQUIRED_KEYS.filter((k) => !env[k]?.trim());
@@ -33,36 +30,14 @@ export function missingFoundryVisionKeys(env: NodeJS.ProcessEnv = process.env): 
 export function getFoundryVisionConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): FoundryVisionConfig | null {
-  if (missingFoundryVisionKeys(env).length > 0) return null;
-  return {
-    endpoint: env.AZURE_FOUNDRY_ENDPOINT!.trim().replace(/\/+$/, ""),
-    apiKey: env.AZURE_FOUNDRY_API_KEY!.trim(),
-    deployment: env.AZURE_FOUNDRY_VISION_DEPLOYMENT!.trim(),
-    apiVersion: env.AZURE_FOUNDRY_API_VERSION?.trim() || null,
-  };
+  const connection = foundryConnection(env);
+  if (!connection) return null;
+  return { connection, deployment: foundryDeployment("vision", env) };
 }
 
-/**
- * Build the chat-completions URL and whether the deployment must be sent as
- * `model` in the body. Supports the three Foundry endpoint styles.
- */
-export function chatCompletionsTarget(cfg: FoundryVisionConfig): {
-  url: string;
-  modelInBody: boolean;
-} {
-  const ep = cfg.endpoint;
-  if (/\/openai\/v1$/i.test(ep)) {
-    return { url: `${ep}/chat/completions`, modelInBody: true };
-  }
-  if (/\/models$/i.test(ep)) {
-    const v = cfg.apiVersion ?? "2024-05-01-preview";
-    return { url: `${ep}/chat/completions?api-version=${encodeURIComponent(v)}`, modelInBody: true };
-  }
-  const v = cfg.apiVersion ?? "2024-10-21";
-  return {
-    url: `${ep}/openai/deployments/${encodeURIComponent(cfg.deployment)}/chat/completions?api-version=${encodeURIComponent(v)}`,
-    modelInBody: false,
-  };
+/** Chat-completions URL on Foundry's v1 API (deployment goes in the body). */
+export function chatCompletionsUrl(cfg: FoundryVisionConfig): string {
+  return `${cfg.connection.openaiBaseURL}/chat/completions`;
 }
 
 export interface ImageSuggestion {
@@ -163,13 +138,15 @@ export async function suggestImageTitleAndTags(
 ): Promise<ImageSuggestion> {
   const cfg = getFoundryVisionConfig();
   if (!cfg) throw new FoundryNotConfiguredError();
-  const { url, modelInBody } = chatCompletionsTarget(cfg);
 
   const userText = opts.hint?.trim()
     ? `Original file name (may be meaningless, ignore it if so): ${opts.hint.trim().slice(0, 120)}`
     : "Describe this image.";
 
+  // GPT-6 deployments are reasoning models: they take max_completion_tokens
+  // (which also covers reasoning tokens) and reject a custom temperature.
   const body: Record<string, unknown> = {
+    model: cfg.deployment,
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       {
@@ -183,21 +160,23 @@ export async function suggestImageTitleAndTags(
         ],
       },
     ],
-    max_tokens: 200,
-    temperature: 0.2,
+    max_completion_tokens: 2000,
     response_format: { type: "json_object" },
   };
-  if (modelInBody) body.model = cfg.deployment;
 
-  const res = await fetch(url, {
+  const res = await fetch(chatCompletionsUrl(cfg), {
     method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": cfg.apiKey },
+    headers: { "Content-Type": "application/json", "api-key": cfg.connection.apiKey },
     body: JSON.stringify(body),
-    signal: opts.signal ?? AbortSignal.timeout(45_000),
+    signal: opts.signal ?? AbortSignal.timeout(60_000),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Foundry request failed (${res.status}): ${text.slice(0, 300)}`);
+    const err = new Error(
+      `Microsoft Foundry request to deployment ${cfg.deployment} failed (${res.status}): ${text.slice(0, 300)}`,
+    ) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   const json = (await res.json()) as {
     choices?: Array<{ message?: { content?: string | null } }>;

@@ -5,6 +5,13 @@
 // Anthropic AI integration instead. The active provider is always reported
 // to the UI so the choice is disclosed to editors — never silent.
 import {
+  AI_PROVIDER_LABELS,
+  getClaudeClient,
+  logAiFailure,
+  REPLIT_INTERIM_MODELS,
+  type AiProvider,
+} from "./ai/foundry";
+import {
   getFoundryVisionConfig,
   parseSuggestion,
   suggestImageTitleAndTags as foundrySuggest,
@@ -12,14 +19,9 @@ import {
   type ImageSuggestion,
 } from "./foundryVision";
 
-export type VisionProvider = "foundry" | "replit-anthropic";
+export type VisionProvider = AiProvider;
 
-export const PROVIDER_LABELS: Record<VisionProvider, string> = {
-  foundry: "Microsoft Foundry",
-  "replit-anthropic": "Anthropic Claude (Replit AI Integrations)",
-};
-
-export const ANTHROPIC_VISION_MODEL = "claude-haiku-5-5";
+export const PROVIDER_LABELS: Record<VisionProvider, string> = AI_PROVIDER_LABELS;
 
 function anthropicConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   return !!env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL?.trim() && !!env.AI_INTEGRATIONS_ANTHROPIC_API_KEY?.trim();
@@ -42,14 +44,15 @@ async function anthropicSuggest(
   jpeg: Buffer,
   opts: { hint?: string | null },
 ): Promise<ImageSuggestion> {
-  // Lazy import: the client module throws at load when its env is missing.
-  const { anthropic } = await import("@workspace/integrations-anthropic-ai");
+  // Only reached while Foundry is not configured, so this is the Replit
+  // interim fast tier (Claude Haiku 5.5).
+  const { client, model } = await getClaudeClient("fast");
   const userText = opts.hint?.trim()
     ? `Original file name (may be meaningless, ignore it if so): ${opts.hint.trim().slice(0, 120)}`
     : "Describe this image.";
-  const result = await anthropic.messages.create(
+  const result = await client.messages.create(
     {
-      model: ANTHROPIC_VISION_MODEL,
+      model,
       max_tokens: 400,
       thinking: { type: "disabled" },
       system: SYSTEM_PROMPT,
@@ -78,7 +81,13 @@ export async function suggestTitleAndTags(
   opts: { hint?: string | null } = {},
 ): Promise<ImageSuggestion> {
   const provider = activeVisionProvider();
-  if (provider === "foundry") return foundrySuggest(jpeg, opts);
-  if (provider === "replit-anthropic") return anthropicSuggest(jpeg, opts);
-  throw new VisionNotConfiguredError();
+  if (!provider) throw new VisionNotConfiguredError();
+  try {
+    return provider === "foundry" ? await foundrySuggest(jpeg, opts) : await anthropicSuggest(jpeg, opts);
+  } catch (err) {
+    const model =
+      provider === "foundry" ? (getFoundryVisionConfig()?.deployment ?? null) : REPLIT_INTERIM_MODELS.fast;
+    logAiFailure(err, { feature: "media-ai-suggest", provider, model });
+    throw err;
+  }
 }

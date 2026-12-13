@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { activeAiProvider, completeText, logAiCallFailure } from "../lib/ai/foundry";
 import {
   applicationDemoCompletionsTable,
   db,
@@ -106,16 +107,11 @@ async function generateNarrative(seed: DemoSeed): Promise<NarrativePayload> {
   const prompt = buildPrompt(seed);
   let paragraphs: string[];
 
-  // Env-gated lazy import. The Anthropic client throws at module load when
-  // the integration env vars are unset, so we must avoid touching it at all
-  // in unprovisioned environments (preview deploys, local dev without
-  // secrets, CI). When unavailable, the demo silently falls back to a
-  // deterministic seed-derived narrative — that's the documented offline
-  // behavior.
-  const anthropicConfigured =
-    !!process.env["AI_INTEGRATIONS_ANTHROPIC_BASE_URL"] &&
-    !!process.env["AI_INTEGRATIONS_ANTHROPIC_API_KEY"];
-  if (!anthropicConfigured) {
+  // Standard Claude tier on Microsoft Foundry (or the disclosed Replit
+  // interim — see lib/ai/foundry.ts). With no provider configured (preview
+  // deploys, CI) the demo falls back to a deterministic seed-derived
+  // narrative — the documented offline behavior.
+  if (!activeAiProvider()) {
     paragraphs = fallbackNarrative(seed);
     return {
       seedId: seed.id,
@@ -125,23 +121,20 @@ async function generateNarrative(seed: DemoSeed): Promise<NarrativePayload> {
   }
 
   try {
-    const { anthropic } = await import("@workspace/integrations-anthropic-ai");
-    const result = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 700,
-      messages: [{ role: "user", content: prompt }],
+    const { text } = await completeText({
+      tier: "standard",
+      feature: "constellation-demo",
+      prompt,
+      maxTokens: 700,
     });
-    const text = result.content
-      .map((block) => (block.type === "text" ? block.text : ""))
-      .join("")
-      .trim();
     paragraphs = text
       ? text
           .split(/\n{2,}/)
           .map((p) => p.replace(/\s+/g, " ").trim())
           .filter((p) => p.length > 0)
       : fallbackNarrative(seed);
-  } catch {
+  } catch (err) {
+    logAiCallFailure(err, "constellation-demo", "using the seed narrative");
     paragraphs = fallbackNarrative(seed);
   }
   return {

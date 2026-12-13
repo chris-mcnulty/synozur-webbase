@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { db, pool, mediaTable } from "@workspace/db";
 import {
-  chatCompletionsTarget,
+  chatCompletionsUrl,
   getFoundryVisionConfig,
   missingFoundryVisionKeys,
   parseSuggestion,
@@ -38,25 +38,20 @@ test("parseSuggestion rejects replies with no title", () => {
   assert.throws(() => parseSuggestion("I cannot help with that"));
 });
 
-test("Foundry config is reported missing without all keys", () => {
-  assert.deepEqual(missingFoundryVisionKeys({}), [
-    "AZURE_FOUNDRY_ENDPOINT",
-    "AZURE_FOUNDRY_API_KEY",
-    "AZURE_FOUNDRY_VISION_DEPLOYMENT",
-  ]);
+test("Foundry config is reported missing without endpoint and key", () => {
+  assert.deepEqual(missingFoundryVisionKeys({}), ["AZURE_FOUNDRY_ENDPOINT", "AZURE_FOUNDRY_API_KEY"]);
   assert.equal(getFoundryVisionConfig({}), null);
 });
 
-test("chatCompletionsTarget handles each Foundry endpoint style", () => {
-  const base = { apiKey: "k", deployment: "gpt-4o", apiVersion: null };
-  const dep = chatCompletionsTarget({ ...base, endpoint: "https://r.openai.azure.com" });
-  assert.equal(dep.modelInBody, false);
-  assert.match(dep.url, /\/openai\/deployments\/gpt-4o\/chat\/completions\?api-version=/);
-  const models = chatCompletionsTarget({ ...base, endpoint: "https://r.services.ai.azure.com/models" });
-  assert.equal(models.modelInBody, true);
-  assert.match(models.url, /\/models\/chat\/completions\?api-version=/);
-  const v1 = chatCompletionsTarget({ ...base, endpoint: "https://r.openai.azure.com/openai/v1" });
-  assert.equal(v1.url, "https://r.openai.azure.com/openai/v1/chat/completions");
+test("Foundry vision uses the v1 chat-completions API and the vision deployment", () => {
+  const env = { AZURE_FOUNDRY_ENDPOINT: "https://r.services.ai.azure.com/api/projects/p", AZURE_FOUNDRY_API_KEY: "k" };
+  const cfg = getFoundryVisionConfig(env)!;
+  assert.equal(cfg.deployment, "gpt-6-luna-1");
+  assert.equal(chatCompletionsUrl(cfg), "https://r.services.ai.azure.com/openai/v1/chat/completions");
+  const over = getFoundryVisionConfig({ ...env, AZURE_FOUNDRY_VISION_DEPLOYMENT: "gpt-6.2-sol-1" })!;
+  assert.equal(over.deployment, "gpt-6.2-sol-1");
+  const v1 = getFoundryVisionConfig({ ...env, AZURE_FOUNDRY_ENDPOINT: "https://r.openai.azure.com/openai/v1" })!;
+  assert.equal(chatCompletionsUrl(v1), "https://r.openai.azure.com/openai/v1/chat/completions");
 });
 
 test("isPlaceholderTitle matches the UI's rules", () => {
@@ -127,7 +122,6 @@ test("provider: Foundry preferred, Replit Anthropic as approved interim, else no
   const foundry = {
     AZURE_FOUNDRY_ENDPOINT: "https://r.openai.azure.com",
     AZURE_FOUNDRY_API_KEY: "k",
-    AZURE_FOUNDRY_VISION_DEPLOYMENT: "gpt-4o",
   };
   const anthropic = { AI_INTEGRATIONS_ANTHROPIC_BASE_URL: "http://x", AI_INTEGRATIONS_ANTHROPIC_API_KEY: "k" };
   assert.equal(activeVisionProvider({ ...foundry, ...anthropic }), "foundry");

@@ -513,6 +513,12 @@ channel = "stable-25_05"
 [userenv.shared]
 ADMIN_EMAILS = "chris.mcnulty@synozur.com,admin@synozur.com,michelle.caldwell@synozur.com"
 SITE_URL = "https://www.synozur.com"
+AZURE_FOUNDRY_DEPLOYMENT_FAST = "claude-haiku-5-5"
+AZURE_FOUNDRY_DEPLOYMENT_GPT_ASTRA = "gpt-6.2-astra-1"
+AZURE_FOUNDRY_DEPLOYMENT_GPT_SOL = "gpt-6.2-sol-1"
+AZURE_FOUNDRY_DEPLOYMENT_PREMIUM = "claude-opus-5-5"
+AZURE_FOUNDRY_DEPLOYMENT_STANDARD = "claude-sonnet-5"
+AZURE_FOUNDRY_VISION_DEPLOYMENT = "gpt-6-luna-1"
 
 [userenv.development]
 STORAGE_BACKEND = "spe"

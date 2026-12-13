@@ -4,7 +4,6 @@ import { z } from "zod";
 import { desc, eq, gte, sql } from "drizzle-orm";
 import crypto from "crypto";
 import { db, insightsQuestionsTable, type AskSource } from "@workspace/db";
-import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { buildSystemPrompt } from "../lib/ai/grounding";
 import {
   searchEditorialCorpus,
@@ -20,12 +19,15 @@ import {
   checkBudget,
   pageOnCallGlobalCapBreach,
 } from "../lib/aiChatSession";
+import { emptyCacheUsage, type CacheUsage } from "../lib/ai/promptCache";
 import {
-  emptyCacheUsage,
-  mergeMessageStartUsage,
-  mergeMessageDeltaUsage,
-  type CacheUsage,
-} from "../lib/ai/promptCache";
+  CHAT_MODEL_OPTIONS,
+  describeChatTarget,
+  logAiCallFailure,
+  resolveChatModel,
+  streamChat,
+  type ChatModelOption,
+} from "../lib/ai/foundry";
 
 // Public Ask Synozur surface (#262). Implements an FTS-backed RAG flow:
 // retrieve top chunks → compose a system prompt that combines admin
@@ -38,13 +40,9 @@ import {
 
 const router: IRouter = Router();
 
-const ALLOWED_MODELS = [
-  "claude-sonnet-4-6",
-  "claude-haiku-4-5",
-  "claude-opus-4-7",
-] as const;
-type AllowedModel = (typeof ALLOWED_MODELS)[number];
-const DEFAULT_MODEL: AllowedModel = "claude-haiku-4-5";
+// Model options live in lib/ai/foundry.ts; Ask defaults to the fast tier
+// (Claude Haiku 5.5). Older model names map to the matching current tier.
+const DEFAULT_OPTION: ChatModelOption = "fast";
 
 // Ops kill switch for the public Ask surface. Flipping AI_ASK_DISABLED (any
 // value other than "0", "false", "no", or empty) instantly takes the endpoint offline
@@ -66,7 +64,13 @@ const HistoryTurnSchema = z.object({
 // long histories on a public endpoint.
 const AskRequestSchema = z.object({
   question: z.string().trim().min(3).max(2000),
-  model: z.enum(ALLOWED_MODELS).optional(),
+  model: z
+    .string()
+    .max(100)
+    .optional()
+    .refine((m) => m === undefined || resolveChatModel(m) !== null, {
+      message: `Unknown model. Options: ${CHAT_MODEL_OPTIONS.map((o) => o.id).join(", ")}`,
+    }),
   sessionId: z.string().min(1).max(100).optional(),
   history: z.array(HistoryTurnSchema).max(6).optional(),
   // #282 — Cloudflare Turnstile token. Required when TURNSTILE_SECRET_KEY
@@ -216,9 +220,12 @@ router.post("/ai/ask", askLimiter, askDailyLimiter, async (req, res) => {
     res.status(400).json({ error: "Invalid request", issues: parsed.error.issues });
     return;
   }
+  const option = resolveChatModel(parsed.data.model) ?? DEFAULT_OPTION;
+  // Telemetry rows record the deployment (or interim model id) that will
+  // answer; the option id is kept when no provider can serve it.
+  let model = describeChatTarget(option)?.model ?? option;
   const {
     question,
-    model = DEFAULT_MODEL,
     sessionId,
     history = [],
     turnstileToken,
@@ -409,26 +416,20 @@ router.post("/ai/ask", askLimiter, askDailyLimiter, async (req, res) => {
       ...history.map((t) => ({ role: t.role, content: t.content })),
       { role: "user" as const, content: question },
     ];
-    const stream = anthropic.messages.stream({
-      model,
-      max_tokens: 1024,
+    const result = await streamChat({
+      option,
+      maxTokens: 1024,
       system: systemPrompt,
       messages,
+      onText: (text) => {
+        fullResponse += text;
+        res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
+      },
     });
-    for await (const event of stream) {
-      if (event.type === "message_start") {
-        usage = mergeMessageStartUsage(usage, event.message.usage);
-      } else if (event.type === "message_delta") {
-        usage = mergeMessageDeltaUsage(usage, event.usage);
-      } else if (
-        event.type === "content_block_delta" &&
-        event.delta.type === "text_delta"
-      ) {
-        fullResponse += event.delta.text;
-        res.write(`data: ${JSON.stringify({ content: event.delta.text })}\n\n`);
-      }
-    }
+    usage = result.usage;
+    model = result.model;
   } catch (err) {
+    logAiCallFailure(err, "ai-ask", "showing the apology message", req.log);
     req.log?.error({ err }, "Ask Synozur generation failed");
     if (!fullResponse) {
       const fallback =

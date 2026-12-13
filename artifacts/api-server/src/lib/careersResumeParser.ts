@@ -1,4 +1,5 @@
 import { logger } from "./logger";
+import { activeAiProvider, completeText, logAiCallFailure } from "./ai/foundry";
 
 interface ParsedResume {
   fullName?: string;
@@ -54,17 +55,12 @@ export async function parseResumeText(text: string): Promise<ParsedResume> {
     .trim()
     .slice(0, 15000);
 
-  if (
-    !process.env["AI_INTEGRATIONS_ANTHROPIC_BASE_URL"] ||
-    !process.env["AI_INTEGRATIONS_ANTHROPIC_API_KEY"]
-  ) {
-    logger.info("careers-resume-parser: no AI proxy configured, returning empty parse");
+  if (!activeAiProvider()) {
+    logger.info("careers-resume-parser: no AI provider configured, returning empty parse");
     return {};
   }
 
   try {
-    const { anthropic } = await import("@workspace/integrations-anthropic-ai");
-
     const prompt = `Parse this resume and extract structured information. Return ONLY valid JSON with these fields (use null for missing):
 - fullName: candidate's full name
 - email: email address
@@ -76,15 +72,23 @@ export async function parseResumeText(text: string): Promise<ParsedResume> {
 Resume text:
 ${cleaned}`;
 
-    const resp = await anthropic.messages.create({
-      model: "claude-3-5-haiku-latest",
-      max_tokens: 1024,
-      messages: [{ role: "user", content: prompt }],
+    const resp = await completeText({
+      tier: "fast",
+      feature: "careers-resume-parser",
+      prompt,
+      maxTokens: 1024,
+      noThinking: true,
     });
 
-    const raw = resp.content[0]?.type === "text" ? resp.content[0].text : "";
+    const raw = resp.text;
     const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return {};
+    if (!match) {
+      logger.warn(
+        { aiProvider: resp.provider, aiDeployment: resp.model },
+        `careers-resume-parser: reply from ${resp.model} had no JSON, returning empty parse`,
+      );
+      return {};
+    }
     const parsed = JSON.parse(match[0]) as Record<string, unknown>;
 
     return {
@@ -96,7 +100,7 @@ ${cleaned}`;
       experience: typeof parsed.experience === "string" ? parsed.experience : undefined,
     };
   } catch (err) {
-    logger.warn({ err }, "careers-resume-parser: AI parse failed");
+    logAiCallFailure(err, "careers-resume-parser", "returning empty parse");
     return {};
   }
 }
