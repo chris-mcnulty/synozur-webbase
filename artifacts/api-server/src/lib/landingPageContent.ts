@@ -232,3 +232,71 @@ export function renderLandingPageBlocksHtml(
   if (!h1Used) out.unshift(`<h1>${esc(fallbackTitle)}</h1>`);
   return out.join("\n");
 }
+
+function absoluteUrl(href: string, origin: string): string {
+  if (/^[a-z]+:/i.test(href) || href.startsWith("//")) return href;
+  if (href.startsWith("/")) return `${origin}${href}`;
+  return href;
+}
+
+/**
+ * Structured data (WebPage + optional ItemList / FAQPage) for crawler HTML,
+ * mirroring the client LandingPageView JSON-LD and excluding hidden blocks.
+ */
+export function buildLandingPageJsonLd(
+  page: {
+    title: string;
+    seoDescription?: string | null;
+    blocks: LandingPageBlock[];
+  },
+  canonicalUrl: string,
+  origin: string,
+  siteName: string,
+): Record<string, unknown> {
+  const visibleBlocks = page.blocks.filter((block) => !block.hidden);
+  const cardGrid = visibleBlocks.find(
+    (b): b is Extract<LandingPageBlock, { type: "cardGrid" }> => b.type === "cardGrid",
+  );
+  const faq = visibleBlocks.find(
+    (b): b is Extract<LandingPageBlock, { type: "faq" }> => b.type === "faq" && b.items.length > 0,
+  );
+
+  const webPage: Record<string, unknown> = {
+    "@type": "WebPage",
+    name: page.title,
+    url: canonicalUrl,
+    ...(page.seoDescription ? { description: page.seoDescription } : {}),
+    isPartOf: { "@type": "WebSite", name: siteName, url: origin },
+  };
+
+  if (cardGrid && cardGrid.cards.length > 0) {
+    webPage.mainEntity = {
+      "@type": "ItemList",
+      numberOfItems: cardGrid.cards.length,
+      itemListElement: cardGrid.cards.map((c, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        url: c.url ? absoluteUrl(c.url, origin) : canonicalUrl,
+        name: c.title,
+      })),
+    };
+  }
+
+  if (!faq) {
+    return { "@context": "https://schema.org", ...webPage };
+  }
+
+  const faqPage = {
+    "@type": "FAQPage",
+    mainEntity: faq.items.map((it) => ({
+      "@type": "Question",
+      name: it.q,
+      acceptedAnswer: { "@type": "Answer", text: it.a },
+    })),
+  };
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [webPage, faqPage],
+  };
+}

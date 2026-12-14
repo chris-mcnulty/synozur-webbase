@@ -27,6 +27,7 @@ import {
   siteSettingsTable,
   polarisEpisodesTable,
   landingPagesTable,
+  isLandingPagePubliclyVisible,
   assetsTable,
   contentParentPagesTable,
   faqCategoriesTable,
@@ -511,26 +512,36 @@ export async function resolveOgData(pathname: string): Promise<OgData> {
             title: landingPagesTable.title,
             seoTitle: landingPagesTable.seoTitle,
             seoDescription: landingPagesTable.seoDescription,
+            seoCanonicalUrl: landingPagesTable.seoCanonicalUrl,
             ogImageUrl: landingPagesTable.ogImageUrl,
             heroImage: landingPagesTable.heroImage,
+            status: landingPagesTable.status,
+            active: landingPagesTable.active,
+            deletedAt: landingPagesTable.deletedAt,
+            publishedAt: landingPagesTable.publishedAt,
+            unpublishedAt: landingPagesTable.unpublishedAt,
             updatedAt: landingPagesTable.updatedAt,
           })
           .from(landingPagesTable)
           .where(
             and(
-              eq(landingPagesTable.slug, section),
+              eq(landingPagesTable.slug, section.toLowerCase()),
               eq(landingPagesTable.status, "published"),
               isNull(landingPagesTable.deletedAt),
             ),
           )
           .limit(1);
-        if (row) {
+        if (row && isLandingPagePubliclyVisible(row)) {
           const editorImage =
             (row.ogImageUrl && row.ogImageUrl.trim()) ||
             (row.heroImage && row.heroImage.trim()) ||
             null;
+          const canonical = row.seoCanonicalUrl?.trim()
+            ? absUrl(row.seoCanonicalUrl.trim(), origin) ?? fallback.url
+            : fallback.url;
           return {
             ...fallback,
+            url: canonical,
             title: row.seoTitle || row.title,
             description: row.seoDescription || defaults.description,
             image:

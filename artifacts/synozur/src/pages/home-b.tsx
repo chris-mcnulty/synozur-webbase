@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight, CheckCircle2, ChevronRight,
   BarChart3, ShieldAlert, Target, XCircle,
-  Briefcase, Network, Lightbulb, Activity, ArrowUpRight,
+  Briefcase, Network, Lightbulb, Activity, ArrowUpRight, Users,
 } from "lucide-react";
 import { Meta } from "@/lib/meta";
 import { api } from "@/lib/api";
+import { landingPagesApi } from "@/lib/api-landing-pages";
 import { FromTheFeedCarousel } from "@/pages/home";
 import { LogoRotator } from "@/components/logo-rotator";
 import { clientLogos } from "@/data/logos";
@@ -71,6 +72,19 @@ export default function HomeB() {
     queryFn: () => api.getPublicSiteSettings(),
   });
   const hc = settings?.homeContent ?? null;
+
+  const { data: tribalPage, isError: tribalUnavailable } = useQuery({
+    queryKey: ["home-tribal-landing-page", "tribal-first-nations"],
+    queryFn: () => landingPagesApi.getPublic("tribal-first-nations"),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const showTribal =
+    !tribalUnavailable &&
+    !!tribalPage &&
+    tribalPage.slug === "tribal-first-nations" &&
+    tribalPage.status === "published" &&
+    tribalPage.active === true;
 
   // ----- Hero background -------------------------------------------------
   // Honors the admin-configured hero background type. When the type is unset
@@ -484,6 +498,28 @@ export default function HomeB() {
                     <span className="text-lg md:text-xl font-medium">{item.text}</span>
                   </div>
                 ))}
+                {showTribal && (
+                  <Link
+                    to="/tribal-first-nations"
+                    data-testid="home-tribal-link"
+                    className="group flex items-center justify-between gap-4 p-5 bg-card border border-primary/30 hover:border-primary/60 rounded-xl transition-colors"
+                  >
+                    <div className="flex items-center gap-5">
+                      <div className="h-11 w-11 rounded-full bg-background border border-primary/30 flex items-center justify-center shrink-0 text-primary">
+                        <Users className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <span className="block text-lg md:text-xl font-medium">
+                          U.S. Tribal Nations &amp; Canadian First Nations
+                        </span>
+                        <span className="block text-sm text-muted-foreground mt-0.5">
+                          Explore the Champion System
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-5 w-5 text-primary shrink-0 transition-transform group-hover:translate-x-1" />
+                  </Link>
+                )}
               </div>
               <div className="mt-8">
                 <Link
