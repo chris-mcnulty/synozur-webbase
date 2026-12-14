@@ -25,3 +25,10 @@ capacity needs to increase. Process-local caching can multiply across instances.
 
 **How to apply:** Preserve SPE as source, separate process RAM from container usage,
 label sampled peaks and gaps honestly, and do not change production sizing without approval.
+
+**Production baseline (Dec 2–13, 2026 review):** container limit 4 GiB; peak usage 46.5%.
+API RSS without cache peaked at about 1.06 GB. Cache peak was about 630 MB, almost all originals.
+Variants peaked at 21 MB, and neither cache evicted anything. Restarts are frequent (19 processes
+in 12 days), so restarts and the 24h TTL, not the budget, limit the hit rate (55%).
+**How to apply:** Do not raise the budgets or the RAM without new evidence of evictions or
+utilization above roughly 70%.

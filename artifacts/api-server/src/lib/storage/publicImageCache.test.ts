@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { PublicImageCache, PublicImageCacheBypass, cachedPublicImage, isCacheablePublicImage, publicImageIdentity, publicImageCacheStats } from "./publicImageCache";
+import { PublicImageCache, PublicImageCacheBypass, TTL_MS, cachedPublicImage, isCacheablePublicImage, publicImageIdentity, publicImageCacheStats } from "./publicImageCache";
 
 const image = (n = 4) => ({ bytes: Buffer.alloc(n), contentType: "image/png" });
 test("shared hits, concurrent requests and expiry", async () => {
@@ -46,6 +46,7 @@ test("approved cache limits; fills over the limit wait instead of failing", asyn
   const stats = publicImageCacheStats();
   assert.equal(stats.originals.budget, 1280 * 1024 ** 2);
   assert.equal(stats.variants.budget, 256 * 1024 ** 2);
+  assert.equal(TTL_MS, 7 * 24 * 60 * 60 * 1000);
   const c = new PublicImageCache();
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });

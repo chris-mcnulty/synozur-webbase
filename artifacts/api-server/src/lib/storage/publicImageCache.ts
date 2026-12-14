@@ -2,7 +2,11 @@ import sharp from "sharp";
 
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 const MAX_INPUT_PIXELS = 40_000_000;
-const TTL_MS = 24 * 60 * 60 * 1000;
+// 7 days: production review (Dec 2026) showed no evictions and ~40% of the
+// budget used, so a longer lifetime cuts repeat SPE reads without memory risk.
+// Every request still re-resolves the media record, so deleted or replaced
+// images never hit stale entries.
+export const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Simultaneous distinct cache fills (SPE downloads + decodes) per cache. */
 const DEFAULT_CONCURRENCY = 8;
 /** Requests allowed to wait for a fill slot before callers are told to bypass. */
