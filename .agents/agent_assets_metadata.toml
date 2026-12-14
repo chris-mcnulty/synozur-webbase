@@ -401,3 +401,31 @@ mtime_ms = 1796176042825
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/69eb763a-cc5e-46b7-9208-ad37299d730f/33e5e832-0aa1-4806-bb59-137ab4363b16"
 storage_version_token = "1796176065569297"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "A67YI0beYwTLxKTibuXU8"
+uri = "file://.local/browser-recording-clips/.browser-clip-W6VKZN/clip.mp4"
+type = "video"
+title = "Starfield baseline — real-time browser recording"
+description = "Development homepage at 1440×900, exported at 1× speed. Captures native 1.0 playback; does not span a complete loop."
+logical_id = "ca7cd03b-3de7-4c4c-a2f9-a7b3f3407fc2"
+content_hash = "sha256:5c0d2e8c29afe7855807d7b51bc5314cba38fd1d27650e49a562bb25e355eb96"
+size = 5747516
+mtime_ms = 1797267744158
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/ca7cd03b-3de7-4c4c-a2f9-a7b3f3407fc2/2925d6c4-606f-40d0-b07e-196e17183bd1"
+storage_version_token = "1797267783060739"
+content_type = "video/mp4"
+
+[[outputs]]
+id = "RJxiAiZjgCXFUjdl9m7Iw"
+uri = "file://generated-artifacts/review6-starfield/starfield-baseline-screenshots.zip"
+type = "unspecified"
+title = "Starfield baseline — six viewport screenshots"
+description = "375, 390, 414, 1280, 1440 and 1920px widths. Desktop captures include an unrelated development feed-loading failure."
+logical_id = "4574aa3b-24a5-4691-beeb-07e0400e672c"
+content_hash = "sha256:f6e68b2b04400a90b85ea2a87536db4d0c797b843b9a72c58021cc9246e709f0"
+size = 522397
+mtime_ms = 1797267771754
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/4574aa3b-24a5-4691-beeb-07e0400e672c/dfe58919-1821-41fb-91f9-acec23b1a326"
+storage_version_token = "1797267783500406"
+content_type = "application/octet-stream"
