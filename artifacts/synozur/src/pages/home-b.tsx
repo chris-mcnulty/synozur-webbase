@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 const BUNDLED_HERO_VIDEO_WEBM = `${BASE_PATH}/videos/hero-bg.webm`;
 const BUNDLED_HERO_VIDEO_MP4 = `${BASE_PATH}/videos/hero-bg.mp4`;
 const BUNDLED_HERO_POSTER = `${BASE_PATH}/images/hero-bg.png`;
+const HERO_VIDEO_PLAYBACK_RATE = 0.5;
 
 // Backend returns storage paths like "/api/storage/objects/..."; those need
 // the artifact base path prepended. Bundled/relative assets pass through.
@@ -92,6 +94,7 @@ export default function HomeB() {
   // cosmic background video. `prefers-reduced-motion` swaps the video for a
   // static image regardless.
   const reducedMotion = useReducedMotion();
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const heroImageSrc = resolveMediaUrl(
     settings?.homeBHeroImageUrl,
     BUNDLED_HERO_POSTER,
@@ -101,6 +104,25 @@ export default function HomeB() {
     : null;
   const showImageHero =
     settings?.homeBHeroBackgroundType === "image" || reducedMotion;
+
+  useEffect(() => {
+    if (showImageHero) return;
+    const video = heroVideoRef.current;
+    if (!video) return;
+
+    const applyPlaybackRate = () => {
+      video.defaultPlaybackRate = HERO_VIDEO_PLAYBACK_RATE;
+      video.playbackRate = HERO_VIDEO_PLAYBACK_RATE;
+    };
+
+    applyPlaybackRate();
+    video.addEventListener("loadedmetadata", applyPlaybackRate);
+    video.addEventListener("play", applyPlaybackRate);
+    return () => {
+      video.removeEventListener("loadedmetadata", applyPlaybackRate);
+      video.removeEventListener("play", applyPlaybackRate);
+    };
+  }, [showImageHero, customVideoSrc]);
 
   // ----- Experiment overrides -------------------------------------------
   // Mirrors the instrumentation on the legacy home (variant A): each call
@@ -182,6 +204,7 @@ export default function HomeB() {
             />
           ) : (
             <video
+              ref={heroVideoRef}
               key={customVideoSrc ?? "bundled-hero-video"}
               autoPlay
               muted
