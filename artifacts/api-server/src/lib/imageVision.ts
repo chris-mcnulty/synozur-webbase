@@ -18,6 +18,7 @@ import {
   SYSTEM_PROMPT,
   type ImageSuggestion,
 } from "./foundryVision";
+import { logger } from "./logger";
 
 export type VisionProvider = AiProvider;
 
@@ -82,11 +83,17 @@ export async function suggestTitleAndTags(
 ): Promise<ImageSuggestion> {
   const provider = activeVisionProvider();
   if (!provider) throw new VisionNotConfiguredError();
+  const model =
+    provider === "foundry" ? (getFoundryVisionConfig()?.deployment ?? null) : REPLIT_INTERIM_MODELS.fast;
   try {
-    return provider === "foundry" ? await foundrySuggest(jpeg, opts) : await anthropicSuggest(jpeg, opts);
+    const suggestion =
+      provider === "foundry" ? await foundrySuggest(jpeg, opts) : await anthropicSuggest(jpeg, opts);
+    logger.info(
+      { feature: "media-ai-suggest", aiProvider: provider, aiDeployment: model },
+      "media-ai-suggest: AI vision suggestion succeeded",
+    );
+    return suggestion;
   } catch (err) {
-    const model =
-      provider === "foundry" ? (getFoundryVisionConfig()?.deployment ?? null) : REPLIT_INTERIM_MODELS.fast;
     logAiFailure(err, { feature: "media-ai-suggest", provider, model });
     throw err;
   }

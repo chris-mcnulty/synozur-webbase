@@ -125,7 +125,7 @@ async function generateNarrative(seed: DemoSeed): Promise<NarrativePayload> {
       tier: "standard",
       feature: "constellation-demo",
       prompt,
-      maxTokens: 700,
+      maxTokens: 2500,
     });
     paragraphs = text
       ? text

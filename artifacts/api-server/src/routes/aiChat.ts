@@ -447,9 +447,11 @@ router.post(
       req.log.info(
         {
           event: "ai-chat.usage",
+          feature: "ai-chat",
           conversationId: convId,
           model,
           aiProvider: result.provider,
+          aiDeployment: model,
           utcDay,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,

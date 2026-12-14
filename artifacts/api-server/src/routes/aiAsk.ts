@@ -428,6 +428,18 @@ router.post("/ai/ask", askLimiter, askDailyLimiter, async (req, res) => {
     });
     usage = result.usage;
     model = result.model;
+    req.log?.info(
+      {
+        event: "ai-ask.usage",
+        feature: "ai-ask",
+        aiProvider: result.provider,
+        aiDeployment: result.model,
+        model: result.model,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+      },
+      "ai-ask: completion succeeded",
+    );
   } catch (err) {
     logAiCallFailure(err, "ai-ask", "showing the apology message", req.log);
     req.log?.error({ err }, "Ask Synozur generation failed");

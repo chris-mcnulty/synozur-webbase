@@ -343,6 +343,10 @@ export async function completeText(opts: {
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("")
       .trim();
+    logger.info(
+      { feature: opts.feature, aiProvider: target.provider, aiDeployment: target.model },
+      `${opts.feature}: AI completion succeeded`,
+    );
     return { text, provider: target.provider, model: target.model };
   } catch (err) {
     throw new AiCallError(err, target.provider, target.model);
