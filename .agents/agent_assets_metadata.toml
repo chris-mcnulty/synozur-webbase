@@ -457,3 +457,31 @@ mtime_ms = 1797271518037
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/14a68eaa-67f8-4222-96ed-f58c1a21cbe6/83f0ce57-0c93-4ad8-b35a-672dffd2ab6d"
 storage_version_token = "1797271534680439"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "4LDWnMWIhAbLNdJHt6Myk"
+uri = "file://generated-artifacts/review7-solutions/before-after/05-AFTER-1440-row3-and-m365.jpg"
+type = "image"
+title = "AFTER (1440px) — Solutions Overview row 3 & Microsoft 365 Strategy"
+description = "Microsoft 365 Strategy card normalized from 734.3px to 153.1px, matching sibling Consulting Services cards in row 3."
+logical_id = "39dbdd12-838c-4a89-a54f-117fb3010180"
+content_hash = "sha256:2327d2d79f66d6f82179f092c314f06a639b94fbe9a9755b8b8662df70f67363"
+size = 94321
+mtime_ms = 1797273677808
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/39dbdd12-838c-4a89-a54f-117fb3010180/88deadd6-0107-409c-bd40-1daf549935b8"
+storage_version_token = "1797273711671445"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "Z7HnhIHcgRdQwzkhnu-81"
+uri = "file://generated-artifacts/review7-solutions/review7-before-after-screenshots.zip"
+type = "unspecified"
+title = "Review #7 — Before/After screenshot archive (13 captures)"
+description = "Matching BEFORE/AFTER views at 1440, 1280, 1920, 390px, plus AFTER 768px two-column grid, dark mode, keyboard focus, detail page, and technology-transformation consumer view."
+logical_id = "bcbb9e13-93dd-4ecc-bb18-c0ee2f292968"
+content_hash = "sha256:020c330f43da2f5ef5056c4439132d4a599bd32ed7d579e68bf7f013345a1b43"
+size = 915015
+mtime_ms = 1797273696952
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/bcbb9e13-93dd-4ecc-bb18-c0ee2f292968/8c018fc7-39f1-4c7a-81ea-d1f789e4ecd0"
+storage_version_token = "1797273712125406"
+content_type = "application/octet-stream"
