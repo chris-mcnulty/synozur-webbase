@@ -215,7 +215,7 @@ export default function HomeB() {
               <img
                 src={`${BASE_PATH}/images/sa-logo-horizontal-white.png`}
                 alt="The Synozur Alliance"
-                className="h-24 md:h-32 w-auto max-w-full mb-10"
+                className="h-auto w-auto max-h-24 md:max-h-32 max-w-full mb-10"
                 style={{ mixBlendMode: "screen" }}
               />
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.06] mb-8 text-white">

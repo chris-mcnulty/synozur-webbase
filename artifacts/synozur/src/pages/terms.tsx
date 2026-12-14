@@ -8,7 +8,7 @@ export default function Terms() {
         description="Terms of Service for The Synozur Alliance LLC, governing access to synozur.com, free public tools, and commercial software subscriptions."
       />
 
-      <section className="bg-[#0B0B1A] py-20">
+      <section className="bg-[#0B0B1A] pt-28 pb-20">
         <div className="container mx-auto px-4 max-w-4xl">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-white mb-4">
             Terms of Service

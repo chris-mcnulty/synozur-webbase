@@ -62,6 +62,7 @@ const DIALOG_RESULT_LIMIT = 15;
 export const LIGHT_TOP_PREFIXES = [
   "/sign-in", "/sign-up", "/verify-email", "/pending-approval",
   "/forgot-password", "/reset-password", "/search",
+  "/insights/ask",
   "/items/", "/careers/applied", "/careers/general-application", "/careers/jobs",
 ];
 
@@ -262,6 +263,17 @@ export function SiteHeaderB() {
 
   useEffect(() => { setMobileMenuOpen(false); }, [location]);
 
+  // Lock background page scroll while the mobile nav drawer is open and
+  // restore the prior overflow value when it closes or unmounts.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
+
   // ⌘K / Ctrl-K / "/" search shortcut
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -409,13 +421,13 @@ export function SiteHeaderB() {
 
       {/* ── Main bar ───────────────────────────────────────────────────────── */}
       <header
-        className={`fixed left-0 right-0 z-50 transition-all duration-300 border-b ${
+        className={`fixed left-0 right-0 z-50 flex flex-col transition-all duration-300 border-b ${
           isScrolled
-            ? "top-0 bg-background/90 backdrop-blur-md border-border/50 shadow-md"
-            : "top-8 bg-transparent border-transparent"
+            ? "top-0 max-h-[100dvh] bg-background/90 backdrop-blur-md border-border/50 shadow-md"
+            : "top-8 max-h-[calc(100dvh-2rem)] bg-transparent border-transparent"
         }`}
       >
-        <div className="container mx-auto px-4 md:px-6 h-16 flex items-center gap-3">
+        <div className="container mx-auto px-4 md:px-6 h-16 shrink-0 flex items-center gap-3">
 
           {/* ── Left: App Switcher + Color Logo ─────────────────────────── */}
           <div className="flex items-center gap-2 flex-shrink-0">
@@ -491,9 +503,9 @@ export function SiteHeaderB() {
         {mobileMenuOpen && (
           <nav
             id="mobile-nav-b"
-            className="lg:hidden border-t border-border/50 bg-background/95 backdrop-blur-md"
+            className="lg:hidden flex-1 min-h-0 border-t border-border/50 bg-background/95 backdrop-blur-md overflow-y-auto overscroll-contain"
           >
-            <div className="container mx-auto px-4 py-4 space-y-1">
+            <div className="container mx-auto px-4 pt-4 pb-6 space-y-1">
               {/* Mobile search */}
               <form onSubmit={handleMobileSearchSubmit} className="mb-3">
                 <div className="relative">
@@ -532,6 +544,7 @@ export function SiteHeaderB() {
               <div className="pt-3 mt-3 border-t border-border/50">
                 <button
                   type="button"
+                  aria-expanded={mobileResourcesOpen}
                   onClick={() => setMobileResourcesOpen(v => !v)}
                   className="flex items-center justify-between w-full px-3 pb-2 text-[10px] uppercase tracking-widest text-muted-foreground font-semibold"
                 >

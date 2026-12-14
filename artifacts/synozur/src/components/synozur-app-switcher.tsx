@@ -159,8 +159,30 @@ export function SynozurAppSwitcher({
 }: SynozurAppSwitcherProps) {
   const [open, setOpen] = useState(false);
   const [openDirection, setOpenDirection] = useState<"left" | "right">("right");
+  const [panelBounds, setPanelBounds] = useState<{ maxHeight: number; maxWidth: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const computePanelLayout = () => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const spaceLeft = rect.left;
+    const spaceRight = window.innerWidth - rect.right;
+    const dir: "left" | "right" = spaceLeft > spaceRight ? "left" : "right";
+    const viewportMargin = 8;
+    const panelGap = 8;
+    const availableWidth =
+      dir === "left"
+        ? rect.right - viewportMargin
+        : window.innerWidth - rect.left - viewportMargin;
+    const maxWidth = Math.max(240, Math.min(360, Math.floor(availableWidth)));
+    const maxHeight = Math.max(
+      200,
+      Math.floor(window.innerHeight - rect.bottom - panelGap - viewportMargin),
+    );
+    setOpenDirection(dir);
+    setPanelBounds({ maxHeight, maxWidth });
+  };
 
   const closeMenu = () => {
     setOpen(false);
@@ -180,12 +202,17 @@ export function SynozurAppSwitcher({
       if (e.key === "Escape") closeMenu();
     }
     if (open) {
+      computePanelLayout();
       document.addEventListener("mousedown", handleClickOutside);
       document.addEventListener("keydown", handleEscape);
+      window.addEventListener("resize", computePanelLayout);
+      window.addEventListener("scroll", computePanelLayout, { passive: true });
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("resize", computePanelLayout);
+      window.removeEventListener("scroll", computePanelLayout);
     };
   }, [open]);
 
@@ -196,11 +223,8 @@ export function SynozurAppSwitcher({
       <button
         ref={buttonRef}
         onClick={() => {
-          if (!open && buttonRef.current) {
-            const rect = buttonRef.current.getBoundingClientRect();
-            const spaceLeft = rect.left;
-            const spaceRight = window.innerWidth - rect.right;
-            setOpenDirection(spaceLeft > spaceRight ? "left" : "right");
+          if (!open) {
+            computePanelLayout();
           }
           setOpen(!open);
         }}
@@ -235,12 +259,20 @@ export function SynozurAppSwitcher({
           id="synozur-app-menu"
           role="menu"
           aria-label="Synozur Suite Applications"
-          className={`absolute top-full ${openDirection === "left" ? "right-0" : "left-0"} mt-2 w-[360px] max-w-[calc(100vw-1rem)] rounded-xl shadow-2xl border z-[100] overflow-hidden ${
+          className={`absolute top-full ${openDirection === "left" ? "right-0" : "left-0"} mt-2 w-[360px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-7rem)] rounded-xl shadow-2xl border z-[100] overflow-y-auto overscroll-contain ${
             fd
               ? "bg-gray-950 border-white/10"
               : "bg-white dark:bg-gray-950 border-gray-200 dark:border-white/10"
           }`}
-          style={{ animation: "synozurAppSwitcherFadeIn 0.15s ease-out" }}
+          style={{
+            animation: "synozurAppSwitcherFadeIn 0.15s ease-out",
+            ...(panelBounds
+              ? {
+                  maxHeight: `${panelBounds.maxHeight}px`,
+                  maxWidth: `${panelBounds.maxWidth}px`,
+                }
+              : {}),
+          }}
         >
           <style>{`@keyframes synozurAppSwitcherFadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }`}</style>
 
