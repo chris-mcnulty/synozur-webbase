@@ -429,3 +429,31 @@ mtime_ms = 1797267771754
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/4574aa3b-24a5-4691-beeb-07e0400e672c/dfe58919-1821-41fb-91f9-acec23b1a326"
 storage_version_token = "1797267783500406"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "XlJkOrI2nLJqCiy-b3YpE"
+uri = "file://generated-artifacts/review7-solutions/1440-consulting-row3-and-m365-row4.jpg"
+type = "image"
+title = "Solutions Overview (1440px) — Row 3 siblings vs. Microsoft 365 Strategy"
+description = "Full-row view at 1440x900 showing normal Consulting Services cards (153-177px) above the 734px Microsoft 365 Strategy card alone in row 4."
+logical_id = "cb3bfe6e-1b52-4d0e-9352-9ff06b2bc66f"
+content_hash = "sha256:dfae722d0ebe27dab9cf053bc9a1fe9dbc6155276f031b6e75d9dff5d772cde9"
+size = 103368
+mtime_ms = 1797271479453
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/cb3bfe6e-1b52-4d0e-9352-9ff06b2bc66f/43d0633a-d9d4-4dcf-99ed-73a97f8019ac"
+storage_version_token = "1797271534263661"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "1LtwdxBizuhn8ZdqBCCs7"
+uri = "file://generated-artifacts/review7-solutions/review7-solutions-screenshots.zip"
+type = "unspecified"
+title = "Review #7 — All 7 full-row screenshots (desktop & mobile)"
+description = "Flagship row at 1440px, Consulting rows at 1280/1440/1920px, and mobile sibling comparison at 375px and 390px."
+logical_id = "14a68eaa-67f8-4222-96ed-f58c1a21cbe6"
+content_hash = "sha256:e402c434b55f4b5f6d8b331f575a1e306016485b157e041665af12ede0d78e16"
+size = 522049
+mtime_ms = 1797271518037
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/14a68eaa-67f8-4222-96ed-f58c1a21cbe6/83f0ce57-0c93-4ad8-b35a-672dffd2ab6d"
+storage_version_token = "1797271534680439"
+content_type = "application/octet-stream"
