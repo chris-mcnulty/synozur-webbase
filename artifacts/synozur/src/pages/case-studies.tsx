@@ -219,9 +219,9 @@ export default function CaseStudies() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.05 }}
-                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card"
+                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card flex flex-col"
                 >
-                  <Link href={`/case-studies/${s.slug}`} className="block">
+                  <Link href={`/case-studies/${s.slug}`} className="flex flex-col h-full">
                     <div className="relative aspect-[4/3] overflow-hidden">
                       <img
                         src={s.heroImage}
@@ -238,7 +238,7 @@ export default function CaseStudies() {
                         </span>
                       </div>
                     </div>
-                    <div className="p-7">
+                    <div className="p-7 flex flex-col flex-1">
                       <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
                         {s.clientLabel}
                       </p>
@@ -248,7 +248,7 @@ export default function CaseStudies() {
                       <p className="text-muted-foreground mb-6 leading-relaxed line-clamp-3">
                         {s.summary}
                       </p>
-                      <div className="flex items-center justify-between pt-4 border-t border-border/50">
+                      <div className="mt-auto flex items-center justify-between pt-4 border-t border-border/50">
                         <span className="text-sm font-semibold text-primary leading-tight pr-3">
                           {s.headline}
                         </span>

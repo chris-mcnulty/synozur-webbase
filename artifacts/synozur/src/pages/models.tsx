@@ -79,10 +79,10 @@ export default function Models() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.05 }}
-                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors"
+                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors flex flex-col"
                   data-testid={`model-card-${m.slug}`}
                 >
-                  <Link href={`/models/${m.slug}`} className="block">
+                  <Link href={`/models/${m.slug}`} className="flex flex-col h-full">
                     {m.heroImage ? (
                       <div className="relative aspect-[4/3] overflow-hidden">
                         <img
@@ -95,7 +95,7 @@ export default function Models() {
                     ) : (
                       <div className="aspect-[4/3] bg-gradient-to-br from-primary/20 to-primary/5" />
                     )}
-                    <div className="p-7">
+                    <div className="p-7 flex flex-col flex-1">
                       {m.pillar && (
                         <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
                           {m.pillar}
@@ -107,7 +107,7 @@ export default function Models() {
                       <p className="text-muted-foreground mb-6 leading-relaxed line-clamp-3">
                         {m.shortDescription}
                       </p>
-                      <span className="inline-flex items-center text-sm text-muted-foreground group-hover:text-primary">
+                      <span className="mt-auto inline-flex items-center text-sm text-muted-foreground group-hover:text-primary">
                         Explore{" "}
                         <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
                       </span>

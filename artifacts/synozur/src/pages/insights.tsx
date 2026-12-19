@@ -131,9 +131,9 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: 0.4, delay: Math.min(index, 8) * 0.04 }}
-      className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card"
+      className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card flex flex-col"
     >
-      <Link href={`/insights/${post.slug}`} className="block">
+      <Link href={`/insights/${post.slug}`} className="flex flex-col h-full">
         <div className="relative aspect-[16/9] overflow-hidden bg-card">
           {hero ? (
             <img
@@ -150,7 +150,7 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
         </div>
-        <div className="p-6">
+        <div className="p-6 flex flex-col flex-1">
           <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground mb-3">
             {cat && <span className="text-primary">{cat}</span>}
             {cat && <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />}
@@ -164,7 +164,7 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
               {post.excerpt}
             </p>
           )}
-          <span className="inline-flex items-center text-sm font-medium text-primary">
+          <span className="mt-auto inline-flex items-center text-sm font-medium text-primary">
             Read <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
           </span>
         </div>
