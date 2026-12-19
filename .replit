@@ -144,6 +144,10 @@ args = "test:asset-replacement-ui"
 task = "workflow.run"
 args = "test:media-picker-ui"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:resources-regressions"
+
 [[workflows.workflow]]
 name = "test:og-images"
 author = "agent"
@@ -492,6 +496,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:media-picker"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test:resources-regressions"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:resources-regressions"
 
 [workflows.workflow.metadata]
 isValidation = true

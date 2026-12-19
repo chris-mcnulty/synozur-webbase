@@ -30,6 +30,7 @@
     "test:asset-replacement": "playwright test --config=playwright.asset-replacement.config.ts --project=chromium",
     "test:media-picker": "playwright test --config=playwright.media-picker.config.ts --project=chromium",
     "test:mobile-usability": "playwright test --config=playwright.mobile-usability.config.ts --project=chromium",
+    "test:resources-regressions": "playwright test --config=playwright.resources-regressions.config.ts --project=chromium",
     "test:e2e:install": "playwright install chromium"
   },
   "devDependencies": {
