@@ -402,7 +402,7 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
     await expect(page.locator("html")).toHaveAttribute("data-same-doc", "webinars");
   });
 
-  test("/case-studies: filter pills, aria-pressed, empty state reset, and keyboard controls", async ({
+  test("/case-studies: query-string filters, aria-pressed, history, empty state reset, and keyboard controls", async ({
     page,
   }) => {
     const studies = [
@@ -486,31 +486,71 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
 
     await page.goto("/case-studies", { waitUntil: "networkidle" });
     await expect(page.getByTestId("case-study-count")).toHaveText("Showing 2 of 2 case studies");
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDoc = "case-studies";
+    });
 
     const industryAll = page.getByTestId("filter-industry-all");
     const industryEnergy = page.getByTestId("filter-industry-energy");
+    const industryHealthcare = page.getByTestId("filter-industry-healthcare");
     const tagAi = page.getByTestId("filter-tag-ai");
 
     await expect(industryAll).toHaveAttribute("aria-pressed", "true");
     await expect(industryEnergy).toHaveAttribute("aria-pressed", "false");
 
     await activateWithKeyboard(industryEnergy, "Enter");
+    await expect(page).toHaveURL(/industry=Energy/);
     await expect(industryEnergy).toHaveAttribute("aria-pressed", "true");
     await expect(industryAll).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("case-study-count")).toHaveText("Showing 1 of 2 case studies");
     await expect(page.getByRole("heading", { name: "Alpha Energy Cloud Modernization" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Beta Health AI Governance" })).toHaveCount(0);
 
-    // Combine with non-matching service tag -> empty state + keyboard reset.
-    await activateWithKeyboard(tagAi, "Space");
-    await expect(tagAi).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("case-study-empty")).toBeVisible();
-    await activateWithKeyboard(page.getByTestId("filter-reset-empty"), "Enter");
+    // Browser back / forward preserves same document and filter state.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/case-studies$/);
     await expect(industryAll).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("case-study-count")).toHaveText("Showing 2 of 2 case studies");
+
+    await page.goForward();
+    await expect(page).toHaveURL(/industry=Energy/);
+    await expect(industryEnergy).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-study-count")).toHaveText("Showing 1 of 2 case studies");
+
+    // Combine with non-matching service tag -> URL has both params, empty state + history + keyboard reset.
+    await activateWithKeyboard(tagAi, "Space");
+    await expect(page).toHaveURL(/industry=Energy/);
+    await expect(page).toHaveURL(/service=AI/);
+    await expect(tagAi).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-study-empty")).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/industry=Energy$/);
+    await expect(tagAi).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("heading", { name: "Alpha Energy Cloud Modernization" })).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/service=AI/);
+    await expect(page.getByTestId("case-study-empty")).toBeVisible();
+
+    await activateWithKeyboard(page.getByTestId("filter-reset-empty"), "Enter");
+    await expect(page).toHaveURL(/\/case-studies$/);
+    await expect(industryAll).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-study-count")).toHaveText("Showing 2 of 2 case studies");
+    await expect(page.locator("html")).toHaveAttribute("data-same-doc", "case-studies");
+
+    // Direct navigation to a shared filtered URL restores both filters.
+    await page.goto("/case-studies?industry=Healthcare&service=AI", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(industryHealthcare).toHaveAttribute("aria-pressed", "true");
+    await expect(tagAi).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("case-study-count")).toHaveText("Showing 1 of 2 case studies");
+    await expect(page.getByRole("heading", { name: "Beta Health AI Governance" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Alpha Energy Cloud Modernization" })).toHaveCount(0);
   });
 
-  test("/insights: category pills with aria-pressed, search filtering, and keyboard pagination", async ({
+  test("/insights: query-string category/search/page sync, history, aria-pressed, and keyboard pagination", async ({
     page,
   }) => {
     const categories = [
@@ -559,6 +599,9 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
     await expect(
       page.getByRole("heading", { name: "AI Operating Model Part 1", exact: true }),
     ).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDoc = "insights";
+    });
 
     const allPill = page.getByRole("button", { name: "All", exact: true });
     const leadershipPill = page.getByRole("button", { name: "Leadership", exact: true });
@@ -566,19 +609,34 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
     await expect(leadershipPill).toHaveAttribute("aria-pressed", "false");
 
     await activateWithKeyboard(leadershipPill, "Enter");
+    await expect(page).toHaveURL(/category=leadership/);
     await expect(leadershipPill).toHaveAttribute("aria-pressed", "true");
     await expect(allPill).toHaveAttribute("aria-pressed", "false");
     await expect(
       page.getByRole("heading", { name: "Executive Leadership Brief 14", exact: true }),
     ).toBeVisible();
 
+    // Browser back / forward restores category filter and pressed state.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/insights$/);
+    await expect(allPill).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("heading", { name: "AI Operating Model Part 1", exact: true }),
+    ).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/category=leadership/);
+    await expect(leadershipPill).toHaveAttribute("aria-pressed", "true");
+
     await activateWithKeyboard(allPill, "Space");
+    await expect(page).toHaveURL(/\/insights$/);
     await expect(allPill).toHaveAttribute("aria-pressed", "true");
 
-    // Search filters visible posts and hides pagination while active.
+    // Search filters visible posts, syncs ?q= to URL, and supports back/forward.
     const searchInput = page.getByRole("searchbox", { name: "Search posts" });
     await searchInput.fill("Part 5");
     await searchInput.press("Enter");
+    await expect(page).toHaveURL(/q=Part\+5|q=Part%205/);
     await expect(
       page.getByRole("heading", { name: "AI Operating Model Part 5", exact: true }),
     ).toBeVisible();
@@ -586,13 +644,48 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
       page.getByRole("heading", { name: "AI Operating Model Part 1", exact: true }),
     ).toHaveCount(0);
 
-    // Clear search -> pagination returns and works via keyboard.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/insights$/);
+    await expect(searchInput).toHaveValue("");
+    await expect(
+      page.getByRole("heading", { name: "AI Operating Model Part 1", exact: true }),
+    ).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/q=Part\+5|q=Part%205/);
+    await expect(searchInput).toHaveValue("Part 5");
+    await expect(
+      page.getByRole("heading", { name: "AI Operating Model Part 5", exact: true }),
+    ).toBeVisible();
+
+    // Clear search -> pagination returns, updates ?page=2, and supports back/forward.
     await searchInput.fill("");
     await searchInput.press("Enter");
+    await expect(page).toHaveURL(/\/insights$/);
     const nextBtn = page.getByRole("button", { name: "Next", exact: true });
     await expect(nextBtn).toBeVisible();
     await activateWithKeyboard(nextBtn, "Enter");
+    await expect(page).toHaveURL(/page=2/);
     await expect(page.getByText("Page 2 of 2")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Executive Leadership Brief 14", exact: true }),
+    ).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/insights$/);
+    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByText("Page 2 of 2")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-same-doc", "insights");
+
+    // Direct navigation to a shared filtered URL restores category and search.
+    await page.goto("/insights?category=leadership&q=Brief", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(leadershipPill).toHaveAttribute("aria-pressed", "true");
+    await expect(searchInput).toHaveValue("Brief");
     await expect(
       page.getByRole("heading", { name: "Executive Leadership Brief 14", exact: true }),
     ).toBeVisible();
