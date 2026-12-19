@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
 import { CollateralCard, CollateralCardSkeleton } from "@/components/collateral-card";
@@ -7,16 +7,31 @@ import { fetchLibrary, type ListResult } from "@/data/collateral";
 
 const PAGE_SIZE = 9;
 
+function buildItemsQuery(topic: string, q: string, page: number): string {
+  const next = new URLSearchParams();
+  if (topic.trim()) next.set("topic", topic.trim());
+  if (q.trim()) next.set("q", q.trim());
+  if (page > 1) next.set("page", String(page));
+  const s = next.toString();
+  return s ? `?${s}` : "";
+}
+
 export default function Items() {
-  const [location, navigate] = useLocation();
-  const search = typeof window !== "undefined" ? window.location.search : "";
-  const params = useMemo(() => new URLSearchParams(search), [search, location]);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const topic = params.get("topic") ?? "";
   const q = params.get("q") ?? "";
   const page = Math.max(1, parseInt(params.get("page") ?? "1", 10) || 1);
 
   const [result, setResult] = useState<ListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [topicInput, setTopicInput] = useState(topic);
   const [qInput, setQInput] = useState(q);
+
+  useEffect(() => {
+    setTopicInput(topic);
+  }, [topic]);
 
   useEffect(() => {
     setQInput(q);
@@ -24,9 +39,18 @@ export default function Items() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchLibrary({ type: ["white_paper"], topic, q, page, pageSize: PAGE_SIZE }).then((res) => {
-      if (!cancelled) setResult(res);
-    });
+    setResult(null);
+    setError(null);
+    fetchLibrary({ type: ["white_paper"], topic, q, page, pageSize: PAGE_SIZE })
+      .then((res) => {
+        if (!cancelled) setResult(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("We couldn't load white papers right now. Please try again.");
+          setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -34,11 +58,16 @@ export default function Items() {
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    const next = new URLSearchParams();
-    if (topic) next.set("topic", topic);
-    if (qInput.trim()) next.set("q", qInput.trim());
-    navigate(`/items${next.toString() ? `?${next.toString()}` : ""}`);
+    navigate(`/items${buildItemsQuery(topicInput, qInput, 1)}`);
   }
+
+  function clearAll() {
+    setTopicInput("");
+    setQInput("");
+    navigate("/items");
+  }
+
+  const hasFilters = Boolean(topic.trim() || q.trim());
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1;
 
@@ -83,16 +112,20 @@ export default function Items() {
         <div className="container mx-auto px-4 max-w-6xl">
           <div className="mb-8 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- Visual label for the adjacent topic input. */}
-              <label className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Topic</label>
+              <label
+                htmlFor="items-topic"
+                className="text-xs uppercase tracking-[0.2em] text-muted-foreground"
+              >
+                Topic
+              </label>
               <input
+                id="items-topic"
                 type="text"
-                value={topic}
+                value={topicInput}
                 onChange={(e) => {
-                  const next = new URLSearchParams();
-                  if (e.target.value) next.set("topic", e.target.value);
-                  if (q) next.set("q", q);
-                  navigate(`/items${next.toString() ? `?${next.toString()}` : ""}`);
+                  const nextTopic = e.target.value;
+                  setTopicInput(nextTopic);
+                  navigate(`/items${buildItemsQuery(nextTopic, q, 1)}`);
                 }}
                 placeholder="Filter by topic…"
                 className="px-3 py-2 rounded-md border border-border bg-card text-sm w-64"
@@ -116,6 +149,16 @@ export default function Items() {
               >
                 Search
               </button>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="px-3 py-2 rounded-md border border-border text-sm hover:bg-muted"
+                  data-testid="filter-items-clear"
+                >
+                  Clear
+                </button>
+              )}
             </form>
           </div>
 
@@ -125,11 +168,29 @@ export default function Items() {
                 <CollateralCardSkeleton key={i} />
               ))}
             </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-10 text-center text-destructive">
+              {error}
+            </div>
           ) : result.items.length === 0 ? (
             <div className="rounded-2xl border border-border/60 bg-card p-12 text-center text-muted-foreground">
-              {q
-                ? `No white papers match “${q}”${topic ? " with this topic" : ""}.`
-                : "No white papers match this topic yet."}
+              <p>
+                {q
+                  ? `No white papers match “${q}”${topic ? " with this topic" : ""}.`
+                  : topic
+                    ? "No white papers match this topic yet."
+                    : "No white papers yet."}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="mt-4 inline-flex items-center px-4 py-2 rounded-md border border-border text-sm font-medium text-foreground hover:bg-muted"
+                  data-testid="filter-items-reset-empty"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -145,9 +206,7 @@ export default function Items() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page - 1));
-                      navigate(`/items?${next.toString()}`);
+                      navigate(`/items${buildItemsQuery(topic, q, page - 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >
@@ -160,9 +219,7 @@ export default function Items() {
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page + 1));
-                      navigate(`/items?${next.toString()}`);
+                      navigate(`/items${buildItemsQuery(topic, q, page + 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >

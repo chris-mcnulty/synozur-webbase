@@ -52,6 +52,7 @@ export default function SearchPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const loadingMoreRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Pick up history-driven `?q=` changes (back/forward) and reflect them
@@ -139,7 +140,8 @@ export default function SearchPage() {
   }
 
   const loadMore = useCallback(async (): Promise<void> => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const res = await fetchSearch({
@@ -148,14 +150,19 @@ export default function SearchPage() {
         limit: PAGE_SIZE,
         cursor: nextCursor,
       });
-      setResults((prev) => [...prev, ...res.items]);
+      setResults((prev) => {
+        const seen = new Set(prev.map((item) => `${item.kind}-${item.id}`));
+        const appended = res.items.filter((item) => !seen.has(`${item.kind}-${item.id}`));
+        return appended.length > 0 ? [...prev, ...appended] : prev;
+      });
       setNextCursor(res.nextCursor);
     } catch {
       setError("Couldn't load more results.");
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [nextCursor, loadingMore, query, activeKind]);
+  }, [nextCursor, query, activeKind]);
 
   // Infinite scroll: observe a sentinel below the result list and call
   // `loadMore` whenever it scrolls into view. `rootMargin` of 200px
@@ -306,18 +313,26 @@ export default function SearchPage() {
             {nextCursor && (
               <div
                 ref={sentinelRef}
-                className="flex justify-center py-6 text-sm text-muted-foreground"
+                className="flex justify-center py-6"
                 aria-live="polite"
                 data-testid="search-load-more-sentinel"
               >
-                {loadingMore ? (
-                  <span className="inline-flex items-center">
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Loading more…
-                  </span>
-                ) : (
-                  <span className="opacity-60">Scroll for more results</span>
-                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void loadMore()}
+                  disabled={loadingMore}
+                  data-testid="search-load-more-button"
+                >
+                  {loadingMore ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      Loading more…
+                    </>
+                  ) : (
+                    "Load more results"
+                  )}
+                </Button>
               </div>
             )}
           </>

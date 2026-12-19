@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
 import { api, type VideoDto, type VideoListResult } from "@/lib/api";
-import { buildMediaSrcSet, resolveMediaUrl } from "@/lib/insights";
+import { VideoCard, VideoCardSkeleton } from "@/pages/videos";
 
 const PAGE_SIZE = 9;
-const CARD_HERO_WIDTHS = [480, 640, 960, 1280] as const;
 
 function formatVideoDate(item: VideoDto): string | null {
   const value = item.publishedAt || item.recordedAt;
@@ -23,63 +22,31 @@ function formatVideoDate(item: VideoDto): string | null {
   });
 }
 
-function WebinarVideoCard({ item }: { item: VideoDto }) {
-  const image = item.thumbnailUrl || item.heroImage;
-  const heroSrc = resolveMediaUrl(image, { width: 960 }) ?? image;
-  const heroSrcSet = buildMediaSrcSet(image, CARD_HERO_WIDTHS);
-  const formattedDate = formatVideoDate(item);
-
-  return (
-    <Link href={`/videos/${item.slug}`} className="block">
-      <div className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-border/60 bg-card sm:aspect-[4/5]">
-        <img
-          src={heroSrc}
-          srcSet={heroSrcSet ?? undefined}
-          sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-          alt={item.heroImageAlt || item.title}
-          width={960}
-          height={1200}
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10" />
-        <div className="absolute inset-x-0 bottom-0 z-10 p-4 sm:p-6 md:p-8">
-          <div className="mb-2 flex items-center gap-2 sm:mb-4">
-            <span className="inline-block rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-[0.2em] text-white backdrop-blur-md">
-              WEBINAR
-            </span>
-            {formattedDate && (
-              <span className="text-[11px] font-semibold uppercase tracking-[0.15em] text-white/80">
-                {formattedDate}
-              </span>
-            )}
-          </div>
-          <h3 className="text-xl font-bold leading-tight text-white md:text-2xl">{item.title}</h3>
-        </div>
-      </div>
-    </Link>
-  );
-}
-
-function WebinarVideoCardSkeleton() {
-  return (
-    <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-border/60 bg-card sm:aspect-[4/5]">
-      <div className="absolute inset-0 animate-pulse bg-muted/40" />
-    </div>
-  );
+function buildWebinarsQuery(topic: string, q: string, page: number): string {
+  const next = new URLSearchParams();
+  if (topic.trim()) next.set("topic", topic.trim());
+  if (q.trim()) next.set("q", q.trim());
+  if (page > 1) next.set("page", String(page));
+  const s = next.toString();
+  return s ? `?${s}` : "";
 }
 
 export default function Webinars() {
-  const [location, navigate] = useLocation();
-  const search = typeof window !== "undefined" ? window.location.search : "";
-  const params = useMemo(() => new URLSearchParams(search), [search, location]);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const topic = params.get("topic") ?? "";
   const q = params.get("q") ?? "";
   const page = Math.max(1, parseInt(params.get("page") ?? "1", 10) || 1);
 
   const [result, setResult] = useState<VideoListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [topicInput, setTopicInput] = useState(topic);
   const [qInput, setQInput] = useState(q);
+
+  useEffect(() => {
+    setTopicInput(topic);
+  }, [topic]);
 
   useEffect(() => {
     setQInput(q);
@@ -87,6 +54,8 @@ export default function Webinars() {
 
   useEffect(() => {
     let cancelled = false;
+    setResult(null);
+    setError(null);
     api
       .listVideos({
         category: "webinar",
@@ -99,7 +68,10 @@ export default function Webinars() {
         if (!cancelled) setResult(res);
       })
       .catch(() => {
-        if (!cancelled) setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        if (!cancelled) {
+          setError("We couldn't load webinars right now. Please try again.");
+          setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        }
       });
     return () => {
       cancelled = true;
@@ -108,11 +80,16 @@ export default function Webinars() {
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    const next = new URLSearchParams();
-    if (topic) next.set("topic", topic);
-    if (qInput.trim()) next.set("q", qInput.trim());
-    navigate(`/webinars${next.toString() ? `?${next.toString()}` : ""}`);
+    navigate(`/webinars${buildWebinarsQuery(topicInput, qInput, 1)}`);
   }
+
+  function clearAll() {
+    setTopicInput("");
+    setQInput("");
+    navigate("/webinars");
+  }
+
+  const hasFilters = Boolean(topic.trim() || q.trim());
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1;
 
@@ -158,16 +135,20 @@ export default function Webinars() {
         <div className="container mx-auto px-4 max-w-7xl">
           <div className="mb-8 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- Visual label for the adjacent topic input. */}
-              <label className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Topic</label>
+              <label
+                htmlFor="webinars-topic"
+                className="text-xs uppercase tracking-[0.2em] text-muted-foreground"
+              >
+                Topic
+              </label>
               <input
+                id="webinars-topic"
                 type="text"
-                value={topic}
+                value={topicInput}
                 onChange={(e) => {
-                  const next = new URLSearchParams();
-                  if (e.target.value) next.set("topic", e.target.value);
-                  if (q) next.set("q", q);
-                  navigate(`/webinars${next.toString() ? `?${next.toString()}` : ""}`);
+                  const nextTopic = e.target.value;
+                  setTopicInput(nextTopic);
+                  navigate(`/webinars${buildWebinarsQuery(nextTopic, q, 1)}`);
                 }}
                 placeholder="Filter by topic…"
                 className="px-3 py-2 rounded-md border border-border bg-card text-sm w-64"
@@ -191,26 +172,58 @@ export default function Webinars() {
               >
                 Search
               </button>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="px-3 py-2 rounded-md border border-border text-sm hover:bg-muted"
+                  data-testid="filter-webinars-clear"
+                >
+                  Clear
+                </button>
+              )}
             </form>
           </div>
 
           {!result ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <WebinarVideoCardSkeleton key={i} />
+              {Array.from({ length: 6 }).map((_, i) => (
+                <VideoCardSkeleton key={i} />
               ))}
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-10 text-center text-destructive">
+              {error}
             </div>
           ) : result.items.length === 0 ? (
             <div className="rounded-2xl border border-border/60 bg-card p-12 text-center text-muted-foreground">
-              {q
-                ? `No webinars match “${q}”${topic ? " with this topic" : ""}.`
-                : "No webinars match this topic yet."}
+              <p>
+                {q
+                  ? `No webinars match “${q}”${topic ? " with this topic" : ""}.`
+                  : topic
+                    ? "No webinars match this topic yet."
+                    : "No webinars yet."}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="mt-4 inline-flex items-center px-4 py-2 rounded-md border border-border text-sm font-medium text-foreground hover:bg-muted"
+                  data-testid="filter-webinars-reset-empty"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {result.items.map((item) => (
-                  <WebinarVideoCard key={item.id} item={item} />
+                  <VideoCard
+                    key={item.id}
+                    item={item}
+                    dateLabel={formatVideoDate(item)}
+                  />
                 ))}
               </div>
 
@@ -220,9 +233,7 @@ export default function Webinars() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page - 1));
-                      navigate(`/webinars?${next.toString()}`);
+                      navigate(`/webinars${buildWebinarsQuery(topic, q, page - 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >
@@ -235,9 +246,7 @@ export default function Webinars() {
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page + 1));
-                      navigate(`/webinars?${next.toString()}`);
+                      navigate(`/webinars${buildWebinarsQuery(topic, q, page + 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >

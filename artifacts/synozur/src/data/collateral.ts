@@ -91,7 +91,7 @@ export const TYPE_LABELS: Record<CollateralType, string> = {
   case_study: "CASE STUDY",
   podcast: "PODCAST",
   model: "MODEL",
-  training: "WORKSHOP",
+  training: "TRAINING",
   workshop: "WORKSHOP",
   event: "EVENT",
   insight: "INSIGHT",

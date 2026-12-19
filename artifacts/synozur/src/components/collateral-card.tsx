@@ -68,9 +68,11 @@ export function CollateralCard({ item, variant = "grid", imageLoading = "lazy", 
       : "aspect-[4/3] sm:aspect-[4/5]";
   const formattedDate = formatCardDate(item);
 
-  const heroSrc =
-    resolveMediaUrl(item.heroImage, { width: 960 }) ?? item.heroImage;
-  const heroSrcSet = buildMediaSrcSet(item.heroImage, CARD_HERO_WIDTHS);
+  const rawHero = item.heroImage?.trim() ?? "";
+  const heroSrc = rawHero
+    ? (resolveMediaUrl(rawHero, { width: 960 }) ?? rawHero)
+    : null;
+  const heroSrcSet = rawHero ? buildMediaSrcSet(rawHero, CARD_HERO_WIDTHS) : null;
   const heroSizes = heroSrcSet
     ? variant === "carousel"
       ? CARD_HERO_SIZES_CAROUSEL
@@ -81,22 +83,29 @@ export function CollateralCard({ item, variant = "grid", imageLoading = "lazy", 
     <div
       className={`group relative block ${aspect} overflow-hidden rounded-2xl border border-border/60 bg-card`}
     >
-      <img
-        src={heroSrc}
-        srcSet={heroSrcSet ?? undefined}
-        sizes={heroSizes}
-        alt={item.title}
-        // Explicit intrinsic dimensions (4/5 ratio) so the browser can
-        // reserve layout space before the image loads — keeps the card off
-        // the `unsized-images` Lighthouse best-practices audit and improves
-        // CLS while the srcset variant is being chosen.
-        width={960}
-        height={1200}
-        loading={imageLoading}
-        decoding="async"
-        fetchPriority={imageLoading === "eager" ? "high" : "auto"}
-        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-      />
+      {heroSrc ? (
+        <img
+          src={heroSrc}
+          srcSet={heroSrcSet ?? undefined}
+          sizes={heroSizes}
+          alt={item.title}
+          // Explicit intrinsic dimensions (4/5 ratio) so the browser can
+          // reserve layout space before the image loads — keeps the card off
+          // the `unsized-images` Lighthouse best-practices audit and improves
+          // CLS while the srcset variant is being chosen.
+          width={960}
+          height={1200}
+          loading={imageLoading}
+          decoding="async"
+          fetchPriority={imageLoading === "eager" ? "high" : "auto"}
+          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full nebula-gradient opacity-40"
+        />
+      )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 z-10" />
       <div className="absolute inset-x-0 bottom-0 z-20 p-4 sm:p-6 md:p-8">
         <div className="flex items-center gap-2 mb-2 sm:mb-4">

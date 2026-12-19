@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { PlayCircle } from "lucide-react";
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
@@ -22,7 +22,13 @@ const CATEGORY_LABELS: Record<VideoCategory, string> = {
   other: "Video",
 };
 
-function VideoCard({ item }: { item: VideoDto }) {
+export function VideoCard({
+  item,
+  dateLabel,
+}: {
+  item: VideoDto;
+  dateLabel?: string | null;
+}) {
   const thumbnail = item.thumbnailUrl || item.heroImage;
   return (
     <Link
@@ -52,6 +58,11 @@ function VideoCard({ item }: { item: VideoDto }) {
           )}
         </div>
         <div className="p-5">
+          {dateLabel && (
+            <p className="text-xs uppercase tracking-[0.15em] text-muted-foreground mb-1.5">
+              {dateLabel}
+            </p>
+          )}
           <h3 className="font-semibold text-lg leading-snug mb-2 group-hover:text-primary transition-colors line-clamp-2">
             {item.title}
           </h3>
@@ -75,7 +86,7 @@ function VideoCard({ item }: { item: VideoDto }) {
   );
 }
 
-function VideoCardSkeleton() {
+export function VideoCardSkeleton() {
   return (
     <div className="rounded-2xl overflow-hidden border border-border/60 bg-card">
       <div className="aspect-video bg-muted animate-pulse" />
@@ -88,10 +99,23 @@ function VideoCardSkeleton() {
   );
 }
 
+function buildVideosQuery(
+  category: VideoCategory | undefined,
+  q: string,
+  page: number,
+): string {
+  const n = new URLSearchParams();
+  if (category) n.set("category", category);
+  if (q.trim()) n.set("q", q.trim());
+  if (page > 1) n.set("page", String(page));
+  const s = n.toString();
+  return s ? `?${s}` : "";
+}
+
 export default function Videos() {
-  const [location, navigate] = useLocation();
-  const search = typeof window !== "undefined" ? window.location.search : "";
-  const params = useMemo(() => new URLSearchParams(search), [search, location]);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const categoryParam = params.get("category") ?? "";
   const category = (VIDEO_CATEGORIES as readonly string[]).includes(categoryParam)
     ? (categoryParam as VideoCategory)
@@ -100,6 +124,7 @@ export default function Videos() {
   const page = Math.max(1, parseInt(params.get("page") ?? "1", 10) || 1);
 
   const [result, setResult] = useState<VideoListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [qInput, setQInput] = useState(q);
 
   useEffect(() => {
@@ -109,13 +134,17 @@ export default function Videos() {
   useEffect(() => {
     let cancelled = false;
     setResult(null);
+    setError(null);
     api
       .listVideos({ category, q: q || undefined, page, pageSize: PAGE_SIZE })
       .then((res) => {
         if (!cancelled) setResult(res);
       })
       .catch(() => {
-        if (!cancelled) setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        if (!cancelled) {
+          setError("We couldn't load videos right now. Please try again.");
+          setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        }
       });
     return () => {
       cancelled = true;
@@ -123,19 +152,20 @@ export default function Videos() {
   }, [category, q, page]);
 
   function setCategory(next: VideoCategory | "") {
-    const n = new URLSearchParams();
-    if (next) n.set("category", next);
-    if (q) n.set("q", q);
-    navigate(`/videos${n.toString() ? `?${n.toString()}` : ""}`);
+    navigate(`/videos${buildVideosQuery(next || undefined, q, 1)}`);
   }
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    const n = new URLSearchParams();
-    if (category) n.set("category", category);
-    if (qInput.trim()) n.set("q", qInput.trim());
-    navigate(`/videos${n.toString() ? `?${n.toString()}` : ""}`);
+    navigate(`/videos${buildVideosQuery(category, qInput, 1)}`);
   }
+
+  function clearAll() {
+    setQInput("");
+    navigate("/videos");
+  }
+
+  const hasFilters = Boolean(category || q.trim());
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1;
 
@@ -183,6 +213,7 @@ export default function Videos() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-pressed={!category}
                 onClick={() => setCategory("")}
                 className={
                   "px-3 py-1.5 rounded-full text-sm border transition-colors " +
@@ -198,6 +229,7 @@ export default function Videos() {
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={category === c}
                   onClick={() => setCategory(c)}
                   className={
                     "px-3 py-1.5 rounded-full text-sm border transition-colors " +
@@ -229,6 +261,16 @@ export default function Videos() {
               >
                 Search
               </button>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="px-3 py-2 rounded-md border border-border text-sm hover:bg-muted"
+                  data-testid="filter-video-clear"
+                >
+                  Clear
+                </button>
+              )}
             </form>
           </div>
 
@@ -238,11 +280,29 @@ export default function Videos() {
                 <VideoCardSkeleton key={i} />
               ))}
             </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-10 text-center text-destructive">
+              {error}
+            </div>
           ) : result.items.length === 0 ? (
             <div className="rounded-2xl border border-border/60 bg-card p-12 text-center text-muted-foreground">
-              {q
-                ? `No videos match “${q}”${category ? ` in ${CATEGORY_LABELS[category]}` : ""}.`
-                : "No videos yet."}
+              <p>
+                {q
+                  ? `No videos match “${q}”${category ? ` in ${CATEGORY_LABELS[category]}` : ""}.`
+                  : category
+                    ? `No ${CATEGORY_LABELS[category].toLowerCase()} videos yet.`
+                    : "No videos yet."}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="mt-4 inline-flex items-center px-4 py-2 rounded-md border border-border text-sm font-medium text-foreground hover:bg-muted"
+                  data-testid="filter-video-reset-empty"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -258,9 +318,7 @@ export default function Videos() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page - 1));
-                      navigate(`/videos?${next.toString()}`);
+                      navigate(`/videos${buildVideosQuery(category, q, page - 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >
@@ -273,9 +331,7 @@ export default function Videos() {
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page + 1));
-                      navigate(`/videos?${next.toString()}`);
+                      navigate(`/videos${buildVideosQuery(category, q, page + 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >

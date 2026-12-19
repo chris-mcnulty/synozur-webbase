@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { FileText, BookOpen } from "lucide-react";
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
@@ -94,10 +94,23 @@ function CardSkeleton() {
   );
 }
 
+function buildWhitePapersQuery(
+  docType: WhitePaperDocType | undefined,
+  q: string,
+  page: number,
+): string {
+  const n = new URLSearchParams();
+  if (docType) n.set("docType", docType);
+  if (q.trim()) n.set("q", q.trim());
+  if (page > 1) n.set("page", String(page));
+  const s = n.toString();
+  return s ? `?${s}` : "";
+}
+
 export default function WhitePapers() {
-  const [location, navigate] = useLocation();
-  const search = typeof window !== "undefined" ? window.location.search : "";
-  const params = useMemo(() => new URLSearchParams(search), [search, location]);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const docTypeParam = params.get("docType") ?? "";
   const docType = (WHITE_PAPER_DOC_TYPES as readonly string[]).includes(docTypeParam)
     ? (docTypeParam as WhitePaperDocType)
@@ -106,6 +119,7 @@ export default function WhitePapers() {
   const page = Math.max(1, parseInt(params.get("page") ?? "1", 10) || 1);
 
   const [result, setResult] = useState<WhitePaperListResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [qInput, setQInput] = useState(q);
 
   useEffect(() => {
@@ -115,13 +129,17 @@ export default function WhitePapers() {
   useEffect(() => {
     let cancelled = false;
     setResult(null);
+    setError(null);
     api
       .listWhitePapers({ docType, q: q || undefined, page, pageSize: PAGE_SIZE })
       .then((res) => {
         if (!cancelled) setResult(res);
       })
       .catch(() => {
-        if (!cancelled) setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        if (!cancelled) {
+          setError("We couldn't load white papers right now. Please try again.");
+          setResult({ total: 0, page, pageSize: PAGE_SIZE, items: [] });
+        }
       });
     return () => {
       cancelled = true;
@@ -129,19 +147,20 @@ export default function WhitePapers() {
   }, [docType, q, page]);
 
   function setDocType(next: WhitePaperDocType | "") {
-    const n = new URLSearchParams();
-    if (next) n.set("docType", next);
-    if (q) n.set("q", q);
-    navigate(`/white-papers${n.toString() ? `?${n.toString()}` : ""}`);
+    navigate(`/white-papers${buildWhitePapersQuery(next || undefined, q, 1)}`);
   }
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
-    const n = new URLSearchParams();
-    if (docType) n.set("docType", docType);
-    if (qInput.trim()) n.set("q", qInput.trim());
-    navigate(`/white-papers${n.toString() ? `?${n.toString()}` : ""}`);
+    navigate(`/white-papers${buildWhitePapersQuery(docType, qInput, 1)}`);
   }
+
+  function clearAll() {
+    setQInput("");
+    navigate("/white-papers");
+  }
+
+  const hasFilters = Boolean(docType || q.trim());
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / PAGE_SIZE)) : 1;
 
@@ -191,6 +210,7 @@ export default function WhitePapers() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-pressed={!docType}
                 onClick={() => setDocType("")}
                 className={
                   "px-3 py-1.5 rounded-full text-sm border transition-colors " +
@@ -206,6 +226,7 @@ export default function WhitePapers() {
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={docType === c}
                   onClick={() => setDocType(c)}
                   className={
                     "px-3 py-1.5 rounded-full text-sm border transition-colors " +
@@ -237,6 +258,16 @@ export default function WhitePapers() {
               >
                 Search
               </button>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="px-3 py-2 rounded-md border border-border text-sm hover:bg-muted"
+                  data-testid="filter-wp-clear"
+                >
+                  Clear
+                </button>
+              )}
             </form>
           </div>
 
@@ -246,11 +277,29 @@ export default function WhitePapers() {
                 <CardSkeleton key={i} />
               ))}
             </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-10 text-center text-destructive">
+              {error}
+            </div>
           ) : result.items.length === 0 ? (
             <div className="rounded-2xl border border-border/60 bg-card p-12 text-center text-muted-foreground">
-              {q
-                ? `No white papers match “${q}”${docType ? ` in ${DOC_TYPE_LABELS[docType]}` : ""}.`
-                : "No white papers yet."}
+              <p>
+                {q
+                  ? `No white papers match “${q}”${docType ? ` in ${DOC_TYPE_LABELS[docType]}` : ""}.`
+                  : docType
+                    ? `No ${DOC_TYPE_LABELS[docType].toLowerCase()} items yet.`
+                    : "No white papers yet."}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="mt-4 inline-flex items-center px-4 py-2 rounded-md border border-border text-sm font-medium text-foreground hover:bg-muted"
+                  data-testid="filter-wp-reset-empty"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -266,9 +315,7 @@ export default function WhitePapers() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page - 1));
-                      navigate(`/white-papers?${next.toString()}`);
+                      navigate(`/white-papers${buildWhitePapersQuery(docType, q, page - 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >
@@ -281,9 +328,7 @@ export default function WhitePapers() {
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => {
-                      const next = new URLSearchParams(search);
-                      next.set("page", String(page + 1));
-                      navigate(`/white-papers?${next.toString()}`);
+                      navigate(`/white-papers${buildWhitePapersQuery(docType, q, page + 1)}`);
                     }}
                     className="px-4 py-2 rounded-md border border-border text-sm disabled:opacity-40 hover:bg-muted"
                   >

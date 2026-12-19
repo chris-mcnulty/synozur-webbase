@@ -322,6 +322,8 @@ export default function Insights() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-10">
             <div className="flex flex-wrap gap-2">
               <button
+                type="button"
+                aria-pressed={activeCat === null}
                 onClick={() => {
                   setActiveCat(null);
                   setPage(1);
@@ -337,6 +339,8 @@ export default function Insights() {
               {categories.map((c) => (
                 <button
                   key={c.id}
+                  type="button"
+                  aria-pressed={activeCat === c.slug}
                   onClick={() => {
                     setActiveCat(c.slug);
                     setPage(1);
