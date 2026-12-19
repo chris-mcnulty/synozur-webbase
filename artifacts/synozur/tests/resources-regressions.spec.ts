@@ -1039,13 +1039,79 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
     ).toBeVisible();
     await expect(page).toHaveURL(/\/polaris$/);
 
-    // Subscription form inputs and submit button are keyboard-reachable.
+    // Subscription form validation, error handling, keyboard submission, and confirmation feedback.
+    const subscribeRequests: Array<Record<string, unknown>> = [];
+    let failFirstSubscribe = true;
+    await page.route("**/api/forms/subscribe", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      subscribeRequests.push(body);
+      if (failFirstSubscribe) {
+        failFirstSubscribe = false;
+        await route.fulfill({
+          status: 500,
+          json: { error: "Temporary subscription error." },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        json: { ok: true, id: 901 },
+      });
+    });
+
+    const firstNameInput = page.locator("#polaris-firstName");
+    const lastNameInput = page.locator("#polaris-lastName");
     const emailInput = page.locator("#polaris-email");
+    const subscribeBtn = page.getByRole("main").getByRole("button", { name: "Subscribe" });
+
+    // Empty / invalid email shows inline validation error without calling the API.
+    await activateWithKeyboard(subscribeBtn, "Enter");
+    const errorAlert = page.getByTestId("polaris-subscribe-error");
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toContainText("valid email");
+    expect(subscribeRequests).toHaveLength(0);
+
+    // Fill fields and submit via keyboard; server error surfaces an alert.
+    await firstNameInput.focus();
+    await expect(firstNameInput).toBeFocused();
+    await firstNameInput.fill("Jordan");
+    await lastNameInput.focus();
+    await expect(lastNameInput).toBeFocused();
+    await lastNameInput.fill("Lee");
     await emailInput.focus();
     await expect(emailInput).toBeFocused();
-    const subscribeBtn = page.getByRole("main").getByRole("button", { name: "Subscribe" });
-    await subscribeBtn.focus();
-    await expect(subscribeBtn).toBeFocused();
+    await emailInput.fill("jordan.lee@example.com");
+    await expect(errorAlert).toHaveCount(0);
+
+    await activateWithKeyboard(subscribeBtn, "Enter");
+    await expect(errorAlert).toBeVisible();
+    await expect(errorAlert).toContainText("Temporary subscription error.");
+    expect(subscribeRequests).toHaveLength(1);
+    expect(subscribeRequests[0]).toMatchObject({
+      firstName: "Jordan",
+      lastName: "Lee",
+      email: "jordan.lee@example.com",
+      source: "polaris",
+    });
+
+    // Retry via keyboard Enter inside the email input and verify confirmation feedback.
+    await emailInput.focus();
+    await page.keyboard.press("Enter");
+    const confirmation = page.getByTestId("polaris-subscribe-success");
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toHaveAttribute("role", "status");
+    await expect(confirmation).toContainText("jordan.lee@example.com");
+    expect(subscribeRequests).toHaveLength(2);
+    expect(subscribeRequests[1]).toMatchObject({
+      firstName: "Jordan",
+      lastName: "Lee",
+      email: "jordan.lee@example.com",
+      source: "polaris",
+    });
   });
 
   test("/workshops: category filter pills, aria-pressed, keyboard reset, and card links", async ({

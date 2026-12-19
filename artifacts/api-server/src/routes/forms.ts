@@ -77,8 +77,13 @@ export function extractHutk(req: Request, body: { hubspotutk?: string | null | u
   return cookie && cookie.length > 0 ? cookie : null;
 }
 
+const SubscribeNameExtension = z.object({
+  firstName: z.string().max(100).nullish(),
+  lastName: z.string().max(100).nullish(),
+});
+
 const ContactBodyExt = SubmitContactBody.and(MarketingExtension);
-const SubscribeBodyExt = SubmitSubscribeBody.and(MarketingExtension);
+const SubscribeBodyExt = SubmitSubscribeBody.and(MarketingExtension).and(SubscribeNameExtension);
 const StartBodyExt = SubmitStartBody.and(MarketingExtension);
 
 interface AttributionFields {
@@ -612,8 +617,16 @@ router.post("/forms/subscribe", async (req, res): Promise<void> => {
     ...payload
   } = data;
   const email = payload.email.trim().toLowerCase();
+  const firstName = payload.firstName?.trim() || null;
+  const lastName = payload.lastName?.trim() || null;
+  const fullName = [firstName, lastName].filter(Boolean).join(" ") || null;
+  const normalizedPayload = {
+    ...payload,
+    ...(firstName ? { firstName } : {}),
+    ...(lastName ? { lastName } : {}),
+  };
   const attribution = await resolveAttribution("subscribe", data, ip);
-  const webhook = await forwardToWebhook({ formType: "subscribe", ...payload });
+  const webhook = await forwardToWebhook({ formType: "subscribe", ...normalizedPayload });
 
   // Always log the form submission for audit/attribution; it stays the
   // canonical record of "someone hit the endpoint", separate from
@@ -621,9 +634,9 @@ router.post("/forms/subscribe", async (req, res): Promise<void> => {
   const submissionId = await persist({
     formType: "subscribe",
     email,
-    name: null,
+    name: fullName,
     company: null,
-    payload,
+    payload: normalizedPayload,
     req,
     webhook,
     attribution,
@@ -696,8 +709,8 @@ router.post("/forms/subscribe", async (req, res): Promise<void> => {
     formType: "subscribe",
     submissionId,
     email,
-    name: null,
-    payload,
+    name: fullName,
+    payload: normalizedPayload,
   }).then((r) => {
     if (r.status === "error") {
       logger.warn(
@@ -838,7 +851,7 @@ router.get("/forms/subscribe/confirm", async (req, res): Promise<void> => {
     ),
     orderBy: [desc(formSubmissionsTable.createdAt)],
   });
-  void sendVisitorConfirmation("subscribe", row.email, null).then((r) => {
+  void sendVisitorConfirmation("subscribe", row.email, originalSubmission?.name ?? null).then((r) => {
     if (r.status === "error") {
       logger.warn(
         { subscriberId: row.id, error: r.error },
@@ -850,7 +863,7 @@ router.get("/forms/subscribe/confirm", async (req, res): Promise<void> => {
     formType: "subscribe",
     submissionId: originalSubmission?.id ?? 0,
     email: row.email,
-    name: null,
+    name: originalSubmission?.name ?? null,
     company: null,
     marketingOptIn: true,
     payload: {

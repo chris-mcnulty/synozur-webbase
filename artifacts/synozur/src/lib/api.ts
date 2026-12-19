@@ -1243,7 +1243,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(withAttribution(body, opts)),
     }),
-  submitSubscribe: (body: SubscribeFormInput, opts: { marketingOptIn?: boolean } = {}) =>
+  submitSubscribe: (
+    body: SubscribeFormInput & { firstName?: string | null; lastName?: string | null },
+    opts: { marketingOptIn?: boolean } = {},
+  ) =>
     jsonFetch<FormSubmissionAck>(url("/forms/subscribe"), {
       method: "POST",
       body: JSON.stringify(withAttribution(body, opts)),

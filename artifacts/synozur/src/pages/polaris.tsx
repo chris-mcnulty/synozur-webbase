@@ -1,9 +1,17 @@
 import { useRef, useState } from "react";
 import { Meta } from "@/lib/meta";
 import { motion } from "framer-motion";
-import { Play, Pause, Mail, ArrowRight } from "lucide-react";
+import { Play, Pause, Mail, ArrowRight, Check } from "lucide-react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import {
+  Turnstile,
+  TURNSTILE_SITE_KEY,
+  isBotCheckError,
+  type TurnstileHandle,
+} from "@/components/turnstile";
+import { BotCheckCallout } from "@/components/bot-check-callout";
 
 interface PolarisEpisodeDto {
   id: string;
@@ -105,6 +113,209 @@ const subscriptions = [
     url: `${BASE_PATH}/polaris/rss.xml`,
   },
 ];
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function PolarisSubscribeForm() {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
+  const [website, setWebsite] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [status, setStatus] = useState<
+    "idle" | "submitting" | "success" | "error" | "bot-check-failed"
+  >("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
+
+  const handleSubmit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (status === "submitting") return;
+
+    const trimmedEmail = email.trim();
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+
+    if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
+      setStatus("error");
+      setErrorMessage("Please enter a valid email address.");
+      return;
+    }
+
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setStatus("error");
+      setErrorMessage("Please complete the bot check before subscribing.");
+      return;
+    }
+
+    setStatus("submitting");
+    setErrorMessage(null);
+    try {
+      await api.submitSubscribe({
+        email: trimmedEmail,
+        firstName: trimmedFirstName || null,
+        lastName: trimmedLastName || null,
+        source: "polaris",
+        website: website || null,
+        turnstileToken,
+      });
+      setSubmittedEmail(trimmedEmail);
+      setStatus("success");
+      setFirstName("");
+      setLastName("");
+      setEmail("");
+    } catch (err) {
+      if (isBotCheckError(err)) {
+        setStatus("bot-check-failed");
+        setErrorMessage(null);
+        setTurnstileToken(null);
+        turnstileRef.current?.reset();
+        return;
+      }
+      setStatus("error");
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Could not subscribe. Please try again.",
+      );
+    }
+  };
+
+  if (status === "success") {
+    return (
+      <div
+        role="status"
+        data-testid="polaris-subscribe-success"
+        className="rounded-2xl border border-primary/40 bg-white/5 p-8 backdrop-blur-sm text-center"
+      >
+        <div className="mx-auto h-12 w-12 rounded-full bg-primary/20 text-primary flex items-center justify-center mb-4">
+          <Check className="h-6 w-6" />
+        </div>
+        <h3 className="text-xl font-bold text-white mb-2">Check your inbox</h3>
+        <p className="text-sm text-zinc-300 leading-relaxed">
+          We&apos;ve sent a confirmation link to{" "}
+          <span className="font-medium text-white">{submittedEmail}</span>. Once
+          confirmed, we&apos;ll notify you as new Polaris Pathways episodes
+          release.
+        </p>
+      </div>
+    );
+  }
+
+  const isSubmitting = status === "submitting";
+  const hasEmailError = status === "error" && Boolean(errorMessage);
+
+  return (
+    <form
+      noValidate
+      aria-label="Subscribe to Polaris Pathways"
+      className="rounded-2xl border border-white/15 bg-white/5 p-6 backdrop-blur-sm"
+      onSubmit={handleSubmit}
+    >
+      <label
+        htmlFor="polaris-firstName"
+        className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
+      >
+        First name
+      </label>
+      <input
+        id="polaris-firstName"
+        name="firstName"
+        type="text"
+        autoComplete="given-name"
+        disabled={isSubmitting}
+        value={firstName}
+        onChange={(ev) => setFirstName(ev.target.value)}
+        className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-4 focus:outline-none focus:border-primary disabled:opacity-60"
+        placeholder="Your first name"
+      />
+      <label
+        htmlFor="polaris-lastName"
+        className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
+      >
+        Last name
+      </label>
+      <input
+        id="polaris-lastName"
+        name="lastName"
+        type="text"
+        autoComplete="family-name"
+        disabled={isSubmitting}
+        value={lastName}
+        onChange={(ev) => setLastName(ev.target.value)}
+        className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-4 focus:outline-none focus:border-primary disabled:opacity-60"
+        placeholder="Your last name"
+      />
+      <label
+        htmlFor="polaris-email"
+        className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
+      >
+        Email
+      </label>
+      <input
+        id="polaris-email"
+        name="email"
+        type="email"
+        required
+        autoComplete="email"
+        disabled={isSubmitting}
+        aria-invalid={hasEmailError ? "true" : undefined}
+        aria-describedby={hasEmailError ? "polaris-subscribe-error" : undefined}
+        value={email}
+        onChange={(ev) => {
+          setEmail(ev.target.value);
+          if (status === "error") {
+            setStatus("idle");
+            setErrorMessage(null);
+          }
+        }}
+        className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-5 focus:outline-none focus:border-primary disabled:opacity-60"
+        placeholder="you@company.com"
+      />
+      <input
+        type="text"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        value={website}
+        onChange={(ev) => setWebsite(ev.target.value)}
+        className="absolute left-[-10000px] top-auto h-px w-px overflow-hidden"
+      />
+      <Turnstile
+        ref={turnstileRef}
+        onVerify={setTurnstileToken}
+        theme="dark"
+        className="mb-4"
+      />
+      {status === "bot-check-failed" && <BotCheckCallout className="mb-4" />}
+      {status === "error" && errorMessage && (
+        <p
+          id="polaris-subscribe-error"
+          data-testid="polaris-subscribe-error"
+          className="text-sm text-red-400 mb-4"
+          role="alert"
+        >
+          {errorMessage}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={isSubmitting}
+        aria-busy={isSubmitting || undefined}
+        className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground px-4 py-3 font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+      >
+        {isSubmitting ? (
+          "Subscribing..."
+        ) : (
+          <>
+            Subscribe <ArrowRight className="h-4 w-4" />
+          </>
+        )}
+      </button>
+    </form>
+  );
+}
 
 export default function Polaris() {
   const episodesQ = useQuery({
@@ -434,59 +645,7 @@ export default function Polaris() {
             </p>
           </div>
           <div className="lg:col-span-5">
-            <form
-              className="rounded-2xl border border-white/15 bg-white/5 p-6 backdrop-blur-sm"
-              onSubmit={(ev) => ev.preventDefault()}
-            >
-              <label
-                htmlFor="polaris-firstName"
-                className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
-              >
-                First name
-              </label>
-              <input
-                id="polaris-firstName"
-                name="firstName"
-                type="text"
-                autoComplete="given-name"
-                className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-4 focus:outline-none focus:border-primary"
-                placeholder="Your first name"
-              />
-              <label
-                htmlFor="polaris-lastName"
-                className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
-              >
-                Last name
-              </label>
-              <input
-                id="polaris-lastName"
-                name="lastName"
-                type="text"
-                autoComplete="family-name"
-                className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-4 focus:outline-none focus:border-primary"
-                placeholder="Your last name"
-              />
-              <label
-                htmlFor="polaris-email"
-                className="block text-xs uppercase tracking-widest text-zinc-400 mb-2"
-              >
-                Email
-              </label>
-              <input
-                id="polaris-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                className="w-full rounded-md bg-white/10 border border-white/15 px-3 py-2.5 text-white placeholder:text-zinc-500 mb-5 focus:outline-none focus:border-primary"
-                placeholder="you@company.com"
-              />
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground px-4 py-3 font-semibold hover:bg-primary/90 transition-colors"
-              >
-                Subscribe <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
+            <PolarisSubscribeForm />
           </div>
         </div>
       </section>
