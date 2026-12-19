@@ -518,7 +518,8 @@ html.theme-aurora.dark .nebula-shimmer {
 }
 
 .logo-rotator:hover .logo-rotator-track,
-.logo-rotator:focus-within .logo-rotator-track {
+.logo-rotator:focus-within .logo-rotator-track,
+.logo-rotator[data-paused="true"] .logo-rotator-track {
   animation-play-state: paused;
 }
 

@@ -67,6 +67,7 @@ const TESTIMONIALS = [
       "Our journey with the Company Operating System has truly transformed the way we operate and lead. The clear focus on priorities and performance metrics have empowered us to make strategic decisions more effectively.",
     authorName: "Senior leader",
     organization: "North American luxury manufacturer",
+    caseStudySlug: "management-makeover-at-a-luxury-brand",
   },
   {
     slug: "energy-company",
@@ -74,6 +75,7 @@ const TESTIMONIALS = [
       "Synozur's impact through this project has truly revolutionized how our employees interact and collaborate, positioning us for greater innovation and success.",
     authorName: "Vice President of Digital Collaboration",
     organization: "North American Energy Company",
+    caseStudySlug: "energy-company-reinvents-employee-experience-and-effectiveness",
   },
   {
     slug: "microsoft-pmg",
@@ -81,6 +83,7 @@ const TESTIMONIALS = [
       "The team finally had a shared way to plan, measure, and adjust together — instead of reinventing the playbook every quarter.",
     authorName: "Product Marketing Group leader",
     organization: "Microsoft Modern Work",
+    caseStudySlug: "transforming-management-frameworks-at-microsoft",
   },
 ];
 
@@ -166,6 +169,7 @@ async function upsertTestimonials() {
       quote: t.quote,
       authorName: t.authorName,
       organization: t.organization,
+      caseStudySlug: t.caseStudySlug,
       displayOrder: (i + 1) * 10,
       active: true,
     };

@@ -176,7 +176,7 @@ export const caseStudies: CaseStudy[] = [
     },
   },
   {
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
     title: "Energy company reinvents employee experience and effectiveness",
     client: "North American Energy Company",
     clientLabel: "North American Energy Company",

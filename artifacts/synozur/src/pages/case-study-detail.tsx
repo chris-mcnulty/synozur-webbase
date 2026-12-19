@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Meta } from "@/lib/meta";
 import { dynamicOgImageUrl } from "@/lib/og-image-url";
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, Redirect } from "wouter";
 import { motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Quote } from "lucide-react";
 import { ShareRail } from "@/components/share-rail";
@@ -55,9 +55,29 @@ function staticAsDto(s: (typeof staticCaseStudies)[number]): CaseStudyDto {
   };
 }
 
+// Canonical destinations for legacy case-study slugs so client-side
+// navigations and dev-server direct hits resolve cleanly without loops.
+// Note: the separate Unicode-hyphen slug is intentionally excluded here.
+const LEGACY_CASE_STUDY_SLUGS: Record<string, string> = {
+  "energy-company-reinvents-employee-expereince-and-effectiveness":
+    "energy-company-reinvents-employee-experience-and-effectiveness",
+  "ai-&-governance-acceleration-for-private-equity":
+    "ai-and-governance-acceleration-for-private-equity",
+};
+
 export default function CaseStudyDetail() {
   const [, params] = useRoute("/case-studies/:slug");
-  const slug = params?.slug ?? "";
+  const rawSlug = params?.slug ?? "";
+  let decodedSlug = rawSlug;
+  try {
+    decodedSlug = decodeURIComponent(rawSlug);
+  } catch {
+    decodedSlug = rawSlug;
+  }
+  const redirectedSlug =
+    LEGACY_CASE_STUDY_SLUGS[decodedSlug.toLowerCase()] ??
+    LEGACY_CASE_STUDY_SLUGS[rawSlug.toLowerCase()];
+  const slug = redirectedSlug ? "" : decodedSlug;
 
   const detailQ = useQuery({
     queryKey: ["case-studies", slug, "detail"],
@@ -80,6 +100,10 @@ export default function CaseStudyDetail() {
     if (staticFallback && (detailQ.isLoading || detailQ.isError)) return staticAsDto(staticFallback);
     return undefined;
   }, [detailQ.data, detailQ.isLoading, detailQ.isError, staticFallback]);
+
+  if (redirectedSlug) {
+    return <Redirect to={`/case-studies/${redirectedSlug}`} replace />;
+  }
 
   if (detailQ.isLoading && !staticFallback) {
     return (

@@ -98,7 +98,7 @@ const MOCK_DATA = [
     videoUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
   },
   {
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
     type: "case_study" as const,
     title: "Energizing Employee Experience",
     description:
@@ -106,7 +106,7 @@ const MOCK_DATA = [
     heroImage: "/images/home/feed/feed-5-employee-experience.jpg",
     pillar: "experiences" as const,
     tags: ["Employee Experience", "Energy", "Case Study"],
-    url: "/case-studies/energy-company-reinvents-employee-expereince-and-effectiveness",
+    url: "/case-studies/energy-company-reinvents-employee-experience-and-effectiveness",
     external: false,
     publishedAt: new Date("2024-10-15"),
     featured: true,

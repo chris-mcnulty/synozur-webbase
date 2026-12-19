@@ -66,7 +66,7 @@ const PROOF_STACK: ProofCase[] = [
     image: SKY.people,
   },
   {
-    slug: "ai-&-governance-acceleration-for-private-equity",
+    slug: "ai-and-governance-acceleration-for-private-equity",
     archetype: "AI → Strategic clarity",
     client: "Private Equity Firm",
     metric: { value: "Speed + control", label: "Governed AI across the portfolio" },
@@ -164,7 +164,7 @@ const STUDIES = [
     headline: "$0.6M–$1.3M cost savings + revenue enablement",
   },
   {
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
     client: "North American Energy Company",
     industry: "Energy",
     tag: "Employee Effectiveness",
@@ -213,7 +213,7 @@ const QUOTES = [
       { value: "$2.0M–$6.0M", label: "Annual productivity gains" },
       { value: "12,000+", label: "Employees reached" },
     ],
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
   },
   {
     text: "The team finally had a shared way to plan, measure, and adjust together — instead of reinventing the playbook every quarter.",
