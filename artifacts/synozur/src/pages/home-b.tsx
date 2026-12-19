@@ -1,3 +1,4 @@
+import { hero, answers } from "../../../../lib/public-pages/index.mjs";
 import { useEffect, useRef } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
@@ -132,7 +133,7 @@ export default function HomeB() {
   // = ["/"]).
   const heroHeadlineText = useOverride<string>(
     "home.hero.headline.text",
-    hc?.heroHeadline ?? "Become AI-first — before disruption decides for you.",
+    hc?.heroHeadline ?? hero.headline,
   );
   const heroHeadlineAccent = useOverride<string>(
     "home.hero.headline.accentWord",
@@ -141,7 +142,7 @@ export default function HomeB() {
   const heroSubheadline = useOverride<string>(
     "home.hero.subheadline.text",
     hc?.heroSubheadline ??
-      "Synozur is the AI-native advisory firm for founder-led and PE-backed CEOs and Boards. We redesign your operating model for an AI-first world — then prove the business impact with measurable outcomes, not promises.",
+      hero.summary,
   );
   const heroPrimaryCtaVisible = useOverride<boolean>(
     "home.hero.cta.visible",
@@ -429,6 +430,10 @@ export default function HomeB() {
               </Link>
             </div>
           </motion.div>
+          <div className="mx-auto mt-10 max-w-3xl text-center leading-relaxed">
+            <p>{answers[0].text}</p>
+            <p className="mt-4"><a className="underline underline-offset-4" href="/sprint#engagement">What is the AI &amp; North Star Sprint?</a> · <a href="/sprint#deliverables" className="underline underline-offset-4">What you’ll take away</a> · <a className="underline underline-offset-4" href="/contact">Contact us</a></p>
+          </div>
         </div>
       </section>
 

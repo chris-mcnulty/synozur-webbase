@@ -89,6 +89,8 @@ import type {
   DownloadPortalDocumentParams,
   DownloadPortalDocumentVersionParams,
   DownloadPrivateCustomerAttachmentParams,
+  EnquiryDraft,
+  EnquiryInput,
   EntraUserConflict,
   EntraUserInput,
   ErrorEnvelope,
@@ -14578,6 +14580,93 @@ export const useRetryFailedAdminFormSubmissions = <
   return useMutation(
     getRetryFailedAdminFormSubmissionsMutationOptions(options),
   );
+};
+
+/**
+ * Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.
+ * @summary Prepare an enquiry for human review
+ */
+export const getCreateEnquiryDraftUrl = () => {
+  return `/api/enquiries/drafts`;
+};
+
+export const createEnquiryDraft = async (
+  enquiryInput: EnquiryInput,
+  options?: RequestInit,
+): Promise<EnquiryDraft> => {
+  return customFetch<EnquiryDraft>(getCreateEnquiryDraftUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(enquiryInput),
+  });
+};
+
+export const getCreateEnquiryDraftMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    TError,
+    { data: BodyType<EnquiryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createEnquiryDraft>>,
+  TError,
+  { data: BodyType<EnquiryInput> },
+  TContext
+> => {
+  const mutationKey = ["createEnquiryDraft"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    { data: BodyType<EnquiryInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createEnquiryDraft(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateEnquiryDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createEnquiryDraft>>
+>;
+export type CreateEnquiryDraftMutationBody = BodyType<EnquiryInput>;
+export type CreateEnquiryDraftMutationError = ErrorType<void>;
+
+/**
+ * @summary Prepare an enquiry for human review
+ */
+export const useCreateEnquiryDraft = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    TError,
+    { data: BodyType<EnquiryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createEnquiryDraft>>,
+  TError,
+  { data: BodyType<EnquiryInput> },
+  TContext
+> => {
+  return useMutation(getCreateEnquiryDraftMutationOptions(options));
 };
 
 /**

@@ -80,6 +80,8 @@ const T = {}; // table stub — the mock db ignores .from() args
 await mock.module("@workspace/db", {
   namedExports: {
     db: mockDb,
+    boardProfilesTable: T, boardSettingsTable: T, bookingsTable: T,
+    landingPageBlocks: T, isLandingPagePubliclyVisible: () => false,
     // agentRenderer imports
     postsTable: T,
     servicesTable: T,

@@ -5,6 +5,53 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type EnquiryInputInquiryType =
+  (typeof EnquiryInputInquiryType)[keyof typeof EnquiryInputInquiryType];
+
+export const EnquiryInputInquiryType = {
+  general: "general",
+  consulting: "consulting",
+  partnership: "partnership",
+  "software-support": "software-support",
+} as const;
+
+export interface EnquiryInput {
+  /**
+   * @minLength 2
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * @minLength 2
+   * @maxLength 200
+   */
+  company: string;
+  /**
+   * @minLength 3
+   * @maxLength 320
+   */
+  email: string;
+  /**
+   * @minLength 10
+   * @maxLength 4970
+   */
+  message: string;
+  inquiryType: EnquiryInputInquiryType;
+}
+
+export type EnquiryDraftStatus =
+  (typeof EnquiryDraftStatus)[keyof typeof EnquiryDraftStatus];
+
+export const EnquiryDraftStatus = {
+  draft: "draft",
+} as const;
+
+export interface EnquiryDraft {
+  status: EnquiryDraftStatus;
+  expiresAt: string;
+  reviewUrl: string;
+}
+
 export interface LibraryAssetUsageItem {
   kind: string;
   id: string;

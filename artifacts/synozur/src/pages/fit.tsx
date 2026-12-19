@@ -339,6 +339,7 @@ export default function Fit() {
               this is the right place to start.
             </p>
 
+            <p className="mt-6"><a className="underline underline-offset-4" href="/sprint#audience">Who we help</a> · <a className="underline underline-offset-4" href="/sprint#adoption">How change lasts</a></p>
             <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
                 href="/book"

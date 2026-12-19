@@ -1,3 +1,5 @@
+import { useBuyerAnchor } from "@/hooks/use-buyer-anchor";
+import { answers, sprintSchema } from "../../../../lib/public-pages/index.mjs";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import {
@@ -103,6 +105,7 @@ const NOT_THIS = [
 ];
 
 export default function Sprint() {
+  useBuyerAnchor();
   return (
     <div className="w-full overflow-x-hidden selection:bg-primary/30">
       <Meta
@@ -331,6 +334,18 @@ export default function Sprint() {
               </ul>
             </motion.div>
           </div>
+        </div>
+      </section>
+
+      <section className="border-t border-border py-20 px-5" aria-labelledby="buyer-questions">
+        <script type="application/ld+json">{JSON.stringify(sprintSchema)}</script>
+        <div className="max-w-3xl mx-auto space-y-10">
+          <h2 id="buyer-questions" className="text-3xl md:text-5xl font-bold tracking-tight">AI &amp; North Star Sprint questions</h2>
+          {answers.map(({id,question,text}) => <article key={id}>
+            <h3 id={id} data-buyer-anchor tabIndex={-1} className="scroll-mt-32 text-xl md:text-2xl font-semibold mb-3">{question}</h3>
+            <p className="text-muted-foreground leading-relaxed md:text-lg">{text.split(/(Book a conversation|contact us)/).map((part,i) =>
+              i%2 ? <a key={i} className="underline underline-offset-4 text-foreground" href={part === "contact us" ? "/contact" : "/book"}>{part}</a> : part)}</p>
+          </article>)}
         </div>
       </section>
 

@@ -3993,6 +3993,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /enquiries/drafts:
+    post: {"operationId": "createEnquiryDraft", "summary": "Prepare an enquiry for human review", "description": "Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.", "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"in": "header", "name": "User-Permission", "required": true, "schema": {"type": "string", "enum": ["granted"]}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EnquiryInput"}}}}, "responses": {"201": {"description": "Draft only. Neither submitted nor booked.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EnquiryDraft"}}}}, "400": {"description": "Invalid fields, key or JSON"}, "403": {"description": "Missing explicit user permission"}, "409": {"description": "Key reused with changed data or already consumed"}, "413": {"description": "Body exceeds 32 KiB"}, "415": {"description": "Requires application/json"}, "429": {"description": "Rate limited; wait before retrying"}, "503": {"description": "Unavailable"}}}
   /forms/contact:
     post:
       tags:
@@ -5603,6 +5605,8 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    EnquiryInput: {"type": "object", "additionalProperties": false, "required": ["name", "company", "email", "message", "inquiryType"], "properties": {"name": {"type": "string", "minLength": 2, "maxLength": 200}, "company": {"type": "string", "minLength": 2, "maxLength": 200}, "email": {"type": "string", "minLength": 3, "maxLength": 320, "format": "email"}, "message": {"type": "string", "minLength": 10, "maxLength": 4970}, "inquiryType": {"type": "string", "enum": ["general", "consulting", "partnership", "software-support"]}}}
+    EnquiryDraft: {"type": "object", "additionalProperties": false, "required": ["status", "expiresAt", "reviewUrl"], "properties": {"status": {"type": "string", "enum": ["draft"]}, "expiresAt": {"type": "string", "format": "date-time"}, "reviewUrl": {"type": "string", "format": "uri"}}}
     LibraryAssetUsage:
       type: object
       required: [items, total, warnings]

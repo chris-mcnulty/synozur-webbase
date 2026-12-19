@@ -1,3 +1,4 @@
+import { useBuyerAnchor } from "@/hooks/use-buyer-anchor";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -52,6 +53,7 @@ const SHARE_AHEAD = [
 const BOOKING_SLUG = "ai-strategy-and-design";
 
 export default function Booking() {
+  useBuyerAnchor();
   const { data: booking, isLoading: bookingLoading } = useQuery({
     queryKey: ["public-booking", BOOKING_SLUG],
     queryFn: () => api.getBooking(BOOKING_SLUG),
@@ -142,6 +144,8 @@ export default function Booking() {
             {/* Calendar insert point */}
             <motion.section
               id="calendar"
+              data-buyer-anchor
+              tabIndex={-1}
               {...fadeUp}
               transition={{ ...fadeUp.transition, delay: 0.05 }}
               className="scroll-mt-28"
@@ -188,6 +192,7 @@ export default function Booking() {
                 </div>
               )}
 
+              <p className="mt-6">Prefer to write? <a className="underline" href="/contact">Contact us</a>.</p>
               {/* Microcopy under calendar */}
               <div className="mt-7 rounded-2xl border border-border/60 bg-card/60 p-6 md:p-7">
                 <p className="text-[15px] md:text-base text-foreground/90 leading-relaxed mb-4">

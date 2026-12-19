@@ -6483,6 +6483,53 @@ export const RetryFailedAdminFormSubmissionsResponse = zod.object({
 });
 
 /**
+ * Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.
+ * @summary Prepare an enquiry for human review
+ */
+export const CreateEnquiryDraftHeader = zod.object({
+  "Idempotency-Key": zod.string().uuid(),
+  "User-Permission": zod.enum(["granted"]),
+});
+
+export const createEnquiryDraftBodyNameMin = 2;
+export const createEnquiryDraftBodyNameMax = 200;
+
+export const createEnquiryDraftBodyCompanyMin = 2;
+export const createEnquiryDraftBodyCompanyMax = 200;
+
+export const createEnquiryDraftBodyEmailMin = 3;
+export const createEnquiryDraftBodyEmailMax = 320;
+
+export const createEnquiryDraftBodyMessageMin = 10;
+export const createEnquiryDraftBodyMessageMax = 4970;
+
+export const CreateEnquiryDraftBody = zod.object({
+  name: zod
+    .string()
+    .min(createEnquiryDraftBodyNameMin)
+    .max(createEnquiryDraftBodyNameMax),
+  company: zod
+    .string()
+    .min(createEnquiryDraftBodyCompanyMin)
+    .max(createEnquiryDraftBodyCompanyMax),
+  email: zod
+    .string()
+    .email()
+    .min(createEnquiryDraftBodyEmailMin)
+    .max(createEnquiryDraftBodyEmailMax),
+  message: zod
+    .string()
+    .min(createEnquiryDraftBodyMessageMin)
+    .max(createEnquiryDraftBodyMessageMax),
+  inquiryType: zod.enum([
+    "general",
+    "consulting",
+    "partnership",
+    "software-support",
+  ]),
+});
+
+/**
  * @summary Submit the public contact form
  */
 export const submitContactBodyNameMin = 2;

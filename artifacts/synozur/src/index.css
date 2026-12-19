@@ -621,3 +621,11 @@ img[data-align="center"] {
   width: 100%;
   border: 0;
 }
+
+/* Public summary remains readable when JavaScript is unavailable. */
+.initial-page {max-width: 52rem; margin:auto; padding:2rem 1.25rem; line-height:1.7; overflow-wrap:anywhere}
+.initial-page nav ul {display:flex; gap:1rem; flex-wrap:wrap}
+.initial-page a {text-decoration:underline; text-underline-offset:.2em}
+.initial-page :is(h1,h2,h3) {font-size:1.35rem; font-weight:700; line-height:1.25; margin:1.5em 0 .6em}
+.initial-page h1 {font-size:2rem}
+.initial-page p {margin:.85em 0}

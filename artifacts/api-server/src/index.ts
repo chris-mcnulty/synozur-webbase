@@ -1,3 +1,4 @@
+import { purgeDrafts } from "./lib/enquiryStore";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startScheduledPublishWorker } from "./lib/scheduler";
@@ -74,6 +75,13 @@ void bootstrapHubspotOnStartup();
 warnIfMisconfigured();
 logSecurityHeaderConfig();
 void logLaunchReadiness();
+
+// Requests also sweep, and every read/claim enforces expiry in PostgreSQL.
+function sweepDrafts() {
+  void purgeDrafts().catch(() => logger.warn("Enquiry expiry sweep unavailable"));
+}
+sweepDrafts();
+setInterval(sweepDrafts, 60_000).unref();
 
 // Hourly GC: clean expired sessions + abandoned OAuth state rows.
 const sessionGc = setInterval(() => {

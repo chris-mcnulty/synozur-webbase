@@ -485,3 +485,17 @@ mtime_ms = 1797273696952
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/bcbb9e13-93dd-4ecc-bb18-c0ee2f292968/8c018fc7-39f1-4c7a-81ea-d1f789e4ecd0"
 storage_version_token = "1797273712125406"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "rOlbxtY4RrRGMATJsHIGY"
+uri = "file://docs/synozur-findability.zip"
+type = "unspecified"
+title = "Synozur agent findability — preview handback"
+description = "Release and rollback instructions, final copy, separate CMS entry sheet, before/after HTTP evidence, OpenAPI contract and verification limits."
+logical_id = "c73a22ff-c938-4814-a100-55c51cb0c58f"
+content_hash = "sha256:ae2b7a4dfee8c2e16b616c400fa6f461a24b7e82fc0de0ad573a8eb512ab3e52"
+size = 12148
+mtime_ms = 1797705570100
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:353e206c-dd6e-4562-83b8-dbe72ccee42d/c73a22ff-c938-4814-a100-55c51cb0c58f/f3b7ae92-1a4c-4160-a9dc-a7a5611ffac3"
+storage_version_token = "1797705574676575"
+content_type = "application/octet-stream"

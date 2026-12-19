@@ -515,6 +515,13 @@ router.post("/forms/contact", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Bot check failed. Please reload and try again.", code: "bot_check_failed" });
     return;
   }
+  const id = await deliverContact(req, data);
+  res.json(SubmitContactResponse.parse({ ok: true, id }));
+});
+
+// Called only after the caller validates the form and its anti-spam checks.
+export async function deliverContact(req: Request, data: z.infer<typeof ContactBodyExt>) {
+  const ip = clientIp(req);
   const {
     turnstileToken: _t,
     website: _w,
@@ -572,8 +579,8 @@ router.post("/forms/contact", async (req, res): Promise<void> => {
     logger.warn({ err, id }, "demo completion flush failed (contact)"),
   );
 
-  res.json(SubmitContactResponse.parse({ ok: true, id }));
-});
+  return id;
+}
 
 // #259 — Double opt-in. /forms/subscribe creates a `pending` row in the
 // `subscribers` table and emails a signed confirmation link. We deliberately

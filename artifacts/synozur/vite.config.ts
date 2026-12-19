@@ -1,3 +1,4 @@
+import { buyerRoute, withInitialPage } from "../../lib/public-pages/index.mjs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -54,6 +55,19 @@ const proxyConfig = apiProxyTarget
 export default defineConfig({
   base: basePath,
   plugins: [
+    {
+      name: "public-summary",
+      apply: "serve",
+      async transformIndexHtml(shell, context) {
+        const path = context.originalUrl?.split("?")[0] ?? context.path;
+        if (!buyerRoute(path)) return shell;
+        try {
+          const res = await fetch(`http://127.0.0.1:8080/api/seo/page?path=${encodeURIComponent(path)}`, {signal:AbortSignal.timeout(4000)});
+          if (res.ok) return withInitialPage(shell, await res.text());
+        } catch { /* Vite must still boot without the API during development. */ }
+        return shell;
+      },
+    },
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),

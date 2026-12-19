@@ -80,6 +80,15 @@ function inferIsDetail(pathname: string): boolean {
   return DETAIL_PREFIXES.has(segments[0]);
 }
 
+// Preserve the public renderer’s page-specific CMS overrides on mount, but
+// never carry a previous page’s SEO values onto a different SPA route.
+const initialPage = typeof document !== "undefined" && document.querySelector("#root .initial-page") ? {
+  path: window.location.pathname.replace(/\/+$/, "") || "/",
+  title: document.title,
+  description: document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content,
+  image: document.querySelector<HTMLMetaElement>('meta[property="og:image"]')?.content,
+} : undefined;
+
 export function Meta({
   title,
   description,
@@ -138,11 +147,13 @@ export function Meta({
       }
     }
 
-    const resolvedDescription = description ?? siteSettings?.seoDefaultDescription ?? config.defaultDescription;
+    const initial = initialPage?.path === (normalizedPathname.replace(/\/+$/, "") || "/") ? initialPage : undefined;
+    if (initial) fullTitle = initial.title;
+    const resolvedDescription = initial?.description ?? description ?? siteSettings?.seoDefaultDescription ?? config.defaultDescription;
     const resolvedOgType = type ?? config.ogType;
     // Prefer page-level image over DB OG image, then page type default, then global default.
     const dbOgImage = siteSettings?.seoDefaultOgImageUrl ?? null;
-    const resolvedImage = image ?? dbOgImage ?? config.defaultImage ?? DEFAULT_OG_IMAGE;
+    const resolvedImage = initial?.image ?? image ?? dbOgImage ?? config.defaultImage ?? DEFAULT_OG_IMAGE;
     const resolvedNoindex = noindex ?? config.noindex ?? false;
 
     // Twitter card type from DB, falling back to summary_large_image.
@@ -150,7 +161,7 @@ export function Meta({
 
     document.title = fullTitle;
 
-    const url = `${SITE_ORIGIN}${rawPathname}`;
+    const url = `${SITE_ORIGIN}${initial?.path ?? rawPathname}`;
     const canonicalUrl = canonicalPath
       ? `${SITE_ORIGIN}${canonicalPath}`
       : url;

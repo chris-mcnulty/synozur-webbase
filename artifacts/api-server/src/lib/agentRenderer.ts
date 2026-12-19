@@ -1,3 +1,4 @@
+import { answers, hero, sprintSchema, buyerRoute } from "../../../../lib/public-pages/index.mjs";
 import { boardIsPublic, boardRoster } from "./board";
 /**
  * Agent / crawler prerenderer.
@@ -26,6 +27,7 @@ import type { SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   db,
+  siteSettingsTable,
   postsTable,
   servicesTable,
   solutionsTable,
@@ -207,7 +209,17 @@ async function isTribalLandingPageVisible(): Promise<boolean> {
 }
 
 async function renderHome(origin: string, og: OgData): Promise<string> {
-  const intro = `<h1>${htmlEscape(SITE_NAME)}</h1>\n<p>${htmlEscape(og.description)}</p>`;
+  const [settings] = await db
+    .select({ copy: siteSettingsTable.homeContent })
+    .from(siteSettingsTable)
+    .where(eq(siteSettingsTable.id, 1))
+    .limit(1)
+    .catch(() => []);
+  const intro = `<h1>${htmlEscape(settings?.copy?.heroHeadline ?? hero.headline)}</h1>
+<p>${htmlEscape(settings?.copy?.heroSubheadline ?? hero.summary)}</p>
+<h2><a href="/sprint#engagement">${htmlEscape(settings?.copy?.sprintHeadline ?? "The AI & North Star Sprint")}</a></h2>
+<p>${htmlEscape(settings?.copy?.sprintBody ?? answers[1].text)}</p><p>${htmlEscape(answers[0].text)}</p>
+<a href="/sprint#deliverables">What you’ll take away</a>`;
   const tribalVisible = await isTribalLandingPageVisible();
   const audienceItems = [
     "<li>Founder-led and PE-backed CEOs</li>",
@@ -228,7 +240,7 @@ async function renderHome(origin: string, og: OgData): Promise<string> {
         excerpt: postsTable.excerpt,
       })
       .from(postsTable)
-      .where(and(eq(postsTable.status, "published"), isNull(postsTable.deletedAt)))
+      .where(and(eq(postsTable.status, "published"), isNull(postsTable.deletedAt), publishedAtNullOrReachedSql(postsTable.publishedAt)))
       .orderBy(desc(postsTable.publishedAt))
       .limit(10);
     if (!rows.length) return `${intro}\n${whoThisIsFor}`;
@@ -1638,14 +1650,47 @@ async function renderLandingPage(
  * degrade to the resolved title + description + site nav.
  */
 export async function buildAgentPageHtml(pathname: string): Promise<string> {
-  const og = await resolveOgData(pathname);
+  const og = await resolveOgData(buyerRoute(pathname) ? pathname.replace(/\/+$/, "") || "/" : pathname);
   const origin = siteOrigin();
   let main = "";
   let jsonLd: Record<string, unknown> | null = null;
   try {
     const clean = pathname.replace(/\/+$/, "") || "/";
     const parts = clean.replace(/^\//, "").split("/");
-    if (parts.length === 1 && parts[0] && !STATIC_AGENT_HUBS.has(parts[0])) {
+    if (buyerRoute(clean)) {
+      switch (clean) {
+        case "/sprint":
+          jsonLd = sprintSchema;
+          main = `<h1>The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most.</h1>
+          <h2>AI &amp; North Star Sprint questions</h2>` + answers.map(({id,question,text}) =>
+            `<h3 id="${id}">${htmlEscape(question)}</h3><p>${htmlEscape(text)
+              .replace('Book a conversation','<a href="/book">Book a conversation</a>')
+              .replace('contact us','<a href="/contact">contact us</a>')}</p>`).join('');
+          break;
+        case "/proof":
+          main = `<h1>Outcomes we can prove.</h1><p>Explore where teams started, where they landed and the measurable difference in between.</p>
+          <ul><li><a href="/case-studies/transforming-management-frameworks-at-microsoft">Transforming management frameworks at Microsoft</a></li>
+          <li><a href="/case-studies/ai-transformation-at-a-private-equity-portfolio-company">AI transformation at a private equity portfolio company</a></li></ul>
+          <a href="/case-studies">Explore more case studies</a>`;
+          break;
+        case "/book":
+          main = `<h1>Schedule the conversation.</h1><p>This is a focused working conversation — designed to understand your current context, where alignment may be breaking down, and whether the Sprint is the right next step.</p>
+          <h2>What to expect</h2><p>A 30–45 minute discussion grounded in your leadership context. Bring your role, the primary challenge you’re navigating and whether AI or operating model changes are part of the discussion.</p>
+          <h2>Choose a time</h2><p>Use the interactive Microsoft Bookings calendar with JavaScript enabled. You must select and confirm your own appointment. If the calendar is unavailable, <a href="/contact">contact us</a>.</p>`;
+          break;
+        case "/contact":
+          main = `<h1>Start the conversation.</h1><p>Tell us about the work you are doing. We read every message and reply personally — usually within two business days.</p>
+          <h2>Write to Synozur</h2><p>Use the interactive form with your name, company, email, inquiry type and message for consulting, partnerships, software support or general questions. Or email <a href="mailto:contactus@synozur.com">contactus@synozur.com</a>.</p>`;
+          break;
+        case "/fit":
+          main = await renderFit(origin) + '<p><a href="/sprint#audience">Who we help</a> · <a href="/sprint#adoption">How change lasts</a></p>';
+          break;
+        default:
+          main = await renderHome(origin, og);
+      }
+      main += `<p><a href="/sprint">AI &amp; North Star Sprint</a> · <a href="/fit">Is it a fit?</a> · <a href="/book">Book a conversation</a> · <a href="/contact">Contact us</a></p>
+      <p><a rel="service-desc" href="/api/enquiries/openapi.json">Enquiry draft API</a> — permission required; a person must review and send within 30 minutes. No automated bookings.</p>`;
+    } else if (parts.length === 1 && parts[0] && !STATIC_AGENT_HUBS.has(parts[0])) {
       const lp = await renderLandingPage(parts[0], og, origin);
       if (lp) {
         main = lp.html;
@@ -1661,7 +1706,7 @@ export async function buildAgentPageHtml(pathname: string): Promise<string> {
     main = `<h1>${htmlEscape(og.title)}</h1>\n<p>${htmlEscape(og.description)}</p>`;
   }
   const html = renderAgentDocument(og, main, jsonLd);
-  return await boardIsPublic()
+  return await boardIsPublic().catch(() => false)
     ? html.replace("</nav>", `<a href="${origin}/board">Board</a></nav>`)
     : html;
 }
