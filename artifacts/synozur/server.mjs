@@ -1,3 +1,4 @@
+import { buyerRoute, withInitialPage } from "../../lib/public-pages/index.mjs";
 /**
  * Production server for The Synozur Alliance SPA.
  *
@@ -199,6 +200,9 @@ const SOCIAL_BOT_PATTERNS = [
   /Discordbot/i,
   /TelegramBot/i,
   /WhatsApp/i,
+  // Microsoft Teams / Skype link unfurls, and the newer Outlook/Teams previewer.
+  /SkypeUriPreview/i,
+  /MicrosoftPreview/i,
   /Pinterest/i,
   /Applebot/i,
   /redditbot/i,
@@ -574,6 +578,7 @@ function continueHandler(req, res, pathname, rawUrl) {
   //    Bots also see the publish-status verdict so unfurls of an archived
   //    URL don't show a stale preview.
   const ua = req.headers["user-agent"] ?? "";
+  if (buyerRoute(pathname)) res.setHeader("Vary", "User-Agent");
   if (isSocialBot(ua)) {
     const statusProbe = isArtifactPath(pathname)
       ? fetchRouteStatus(pathname)
@@ -614,6 +619,15 @@ function continueHandler(req, res, pathname, rawUrl) {
   //     prerender. Same publish-status verdict as social bots so an archived
   //     URL still returns 410/404. Falls back to the static SPA shell if the
   //     prerender API is unavailable.
+  if (buyerRoute(pathname)) {
+    const shell = getIndexHtml();
+    fetchAgentHtml(pathname).then(page => {
+      applySecurityHeaders(res);
+      res.writeHead(200, {"Content-Type":"text/html; charset=utf-8", "Cache-Control":"no-store"});
+      res.end(shell ? withInitialPage(shell.html, page) : page);
+    }).catch(() => { if (!serveIndexHtml(res)) { res.writeHead(503); res.end(); } });
+    return;
+  }
   if (isAgentBot(ua)) {
     const statusProbe = isArtifactPath(pathname)
       ? fetchRouteStatus(pathname)

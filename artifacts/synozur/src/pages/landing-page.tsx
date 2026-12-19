@@ -11,12 +11,22 @@ import {
   LandingPagesApiError,
   type LandingPageBlock,
   type LandingPageDto,
-  type CardGridCard,
   type LandingPageCTA,
 } from "@/lib/api-landing-pages";
 import { sectionId, isHashOnly } from "@/lib/section-anchor";
 import NotFound from "@/pages/not-found";
 import { EditWedge } from "@/components/edit-wedge";
+import { CollectionSection } from "@/components/landing/CollectionSection";
+import {
+  GovernanceDiagramSection,
+  ImageDividerSection,
+  MediaTextSection,
+  MethodJourneySection,
+  RolesEcosystemSection,
+  SplitHeroSection,
+} from "@/components/landing-blocks/editorial-blocks";
+import { ResponsivePicture } from "@/components/landing-blocks/responsive-picture";
+import { CardGridSection } from "@/components/landing-blocks/card-grid-section";
 
 // Public renderer for DB-backed landing pages. Mounted at the public
 // wildcard route `/:slug` — App.tsx delegates here for any single-segment
@@ -26,15 +36,6 @@ import { EditWedge } from "@/components/edit-wedge";
 interface Props {
   slug: string;
 }
-
-const LEVEL_CLASS_FALLBACK =
-  "bg-zinc-500/10 text-zinc-300 ring-1 ring-inset ring-zinc-400/20";
-
-const LEVEL_CLASS: Record<string, string> = {
-  Beginner: "bg-emerald-500/10 text-emerald-300 ring-1 ring-inset ring-emerald-400/20",
-  Intermediate: "bg-amber-500/10 text-amber-300 ring-1 ring-inset ring-amber-400/20",
-  Advanced: "bg-fuchsia-500/10 text-fuchsia-300 ring-1 ring-inset ring-fuchsia-400/20",
-};
 
 // Treat anything with an explicit URI scheme (or a protocol-relative `//`
 // prefix) as external — `mailto:`, `tel:`, `sms:`, `https:` etc. all need
@@ -74,7 +75,10 @@ function Cta({ cta }: { cta: LandingPageCTA }) {
 }
 
 function HeroSection(block: Extract<LandingPageBlock, { type: "hero" }>) {
-  const dark = (block.theme ?? "nebula") === "nebula";
+  // A header image always renders with the dark treatment so the overlay
+  // keeps the headline readable whatever the photo looks like.
+  const image = block.imageUrl?.trim() || "";
+  const dark = Boolean(image) || (block.theme ?? "nebula") === "nebula";
   return (
     <section
       className={
@@ -82,8 +86,20 @@ function HeroSection(block: Extract<LandingPageBlock, { type: "hero" }>) {
           ? "relative overflow-hidden bg-[#0B0B1A] py-24 md:py-32"
           : "relative overflow-hidden bg-background py-24 md:py-32"
       }
+      data-testid="landing-hero"
     >
-      {dark && <div className="absolute inset-0 nebula-gradient opacity-25" />}
+      {image && (
+        <>
+          <img
+            src={image}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+            fetchPriority="high"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0B0B1A]/95 via-[#0B0B1A]/80 to-[#0B0B1A]/40" />
+        </>
+      )}
+      {dark && !image && <div className="absolute inset-0 nebula-gradient opacity-25" />}
       <div className="container relative z-10 mx-auto max-w-4xl px-4">
         {block.eyebrow && (
           <p
@@ -140,113 +156,33 @@ function RichTextSection(block: Extract<LandingPageBlock, { type: "richText" }>)
   );
 }
 
-function CardGridSection(block: Extract<LandingPageBlock, { type: "cardGrid" }>) {
-  return (
-    <section id={sectionId(block.heading)} className="scroll-mt-28 bg-background py-20 md:py-24">
-      <div className="container mx-auto max-w-6xl px-4">
-        {(block.heading || block.intro) && (
-          <div className="mb-10 max-w-2xl">
-            {block.heading && (
-              <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
-                {block.heading}
-              </h2>
-            )}
-            {block.intro && (
-              <p className="mt-3 text-muted-foreground">{block.intro}</p>
-            )}
-          </div>
-        )}
-        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {block.cards.map((c, i) => (
-            <CardItem key={`${c.code ?? c.title}-${i}`} card={c} index={i} />
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-function CardItem({ card: c, index }: { card: CardGridCard; index: number }) {
-  const inner = (
-    <div className="group flex h-full flex-col rounded-2xl border border-border bg-card p-6 transition-colors hover:border-primary/60 hover:bg-card/80">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-          {c.code ?? ""}
-        </span>
-        {c.level && (
-          <span
-            className={
-              "rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide " +
-              (LEVEL_CLASS[c.level] ?? LEVEL_CLASS_FALLBACK)
-            }
-          >
-            {c.level}
-          </span>
-        )}
-      </div>
-      <h3 className="mb-2 text-lg font-semibold leading-snug">{c.title}</h3>
-      {c.description && (
-        <p className="mb-4 flex-grow text-sm text-muted-foreground">{c.description}</p>
-      )}
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">{c.source ?? ""}</span>
-        {c.url && (
-          <span className="inline-flex items-center gap-1 font-medium text-primary group-hover:gap-1.5 transition-all">
-            Open
-            {isExternal(c.url) ? (
-              <ExternalLink className="h-3 w-3" />
-            ) : (
-              <ArrowRight className="h-3 w-3" />
-            )}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-  return (
-    <motion.li
-      initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ duration: 0.35, delay: Math.min(index * 0.04, 0.3) }}
-    >
-      {c.url ? (
-        isExternal(c.url) ? (
-          <a
-            href={c.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl"
-          >
-            {inner}
-          </a>
-        ) : (
-          <Link
-            href={c.url}
-            className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-2xl"
-          >
-            {inner}
-          </Link>
-        )
-      ) : (
-        inner
-      )}
-    </motion.li>
-  );
-}
-
 function CtaSection(block: Extract<LandingPageBlock, { type: "cta" }>) {
-  const dark = (block.theme ?? "nebula") === "nebula";
+  // A background photo always sits under a dark scrim, so treat it as dark.
+  const dark = (block.theme ?? "nebula") === "nebula" || Boolean(block.backgroundImage);
   return (
     <section
       id={sectionId(block.heading)}
       className={
         "scroll-mt-28 " + (dark
-          ? "relative overflow-hidden border-t border-border bg-[#0B0B1A] py-20"
+          ? `relative overflow-hidden border-t border-border bg-[#0B0B1A] ${block.backgroundImage ? "py-24 md:py-32" : "py-20"}`
           : "border-t border-border bg-background py-20")
       }
     >
-      {dark && <div className="absolute inset-0 nebula-gradient opacity-15" />}
+      {dark && !block.backgroundImage && <div className="absolute inset-0 nebula-gradient opacity-15" />}
+      {block.backgroundImage && (
+        // Quiet decorative photo behind the invitation; a dark scrim keeps
+        // text contrast at AA regardless of the image.
+        <>
+          <ResponsivePicture
+            image={block.backgroundImage}
+            decorative
+            sizes="100vw"
+            className="absolute inset-0"
+            imgClassName="h-full w-full object-cover opacity-60"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0B0B1A]/80 via-[#0B0B1A]/65 to-[#0B0B1A]/85" aria-hidden />
+        </>
+      )}
       <div className="container relative z-10 mx-auto max-w-3xl px-4 text-center">
         {block.heading && <h2
           className={
@@ -320,6 +256,7 @@ function FaqSection(block: Extract<LandingPageBlock, { type: "faq" }>) {
 }
 
 function renderBlock(block: LandingPageBlock, index: number) {
+  if (block.hidden) return null;
   switch (block.type) {
     case "hero":
       return <HeroSection key={index} {...block} />;
@@ -333,6 +270,20 @@ function renderBlock(block: LandingPageBlock, index: number) {
       return <ImageSection key={index} {...block} />;
     case "faq":
       return <FaqSection key={index} {...block} />;
+    case "collection":
+      return <CollectionSection key={index} block={block} />;
+    case "splitHero":
+      return <SplitHeroSection key={index} {...block} />;
+    case "mediaText":
+      return <MediaTextSection key={index} {...block} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramSection key={index} {...block} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemSection key={index} {...block} />;
+    case "methodJourney":
+      return <MethodJourneySection key={index} {...block} />;
+    case "imageDivider":
+      return <ImageDividerSection key={index} {...block} />;
     default:
       return null;
   }
@@ -349,6 +300,7 @@ function absoluteUrl(href: string): string {
 }
 
 function buildJsonLd(page: LandingPageDto, canonicalUrl: string) {
+  page = { ...page, blocks: page.blocks.filter((block) => !block.hidden) };
   const cardGrid = page.blocks.find((b) => b.type === "cardGrid") as
     | Extract<LandingPageBlock, { type: "cardGrid" }>
     | undefined;
@@ -364,7 +316,23 @@ function buildJsonLd(page: LandingPageDto, canonicalUrl: string) {
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: SITE_ORIGIN },
   };
 
-  if (cardGrid) {
+  // Topic collections: list every visible item across all sections.
+  const collectionItems = page.blocks.flatMap((b) =>
+    b.type === "collection" ? (b.resolvedItems ?? []) : [],
+  );
+  if (collectionItems.length > 0) {
+    webPage["@type"] = "CollectionPage";
+    webPage.mainEntity = {
+      "@type": "ItemList",
+      numberOfItems: collectionItems.length,
+      itemListElement: collectionItems.map((it, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        url: absoluteUrl(it.url),
+        name: it.title,
+      })),
+    };
+  } else if (cardGrid) {
     webPage.mainEntity = {
       "@type": "ItemList",
       numberOfItems: cardGrid.cards.length,

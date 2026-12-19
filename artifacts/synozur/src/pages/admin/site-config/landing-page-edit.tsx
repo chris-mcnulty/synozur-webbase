@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Download,
+  ListTree,
   ExternalLink,
   Image as ImageIcon,
+  Library,
   Plus,
   Save,
   Trash2,
@@ -34,13 +38,37 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api, type ServiceWithSolutions } from "@/lib/api";
+import { CollectionBlockFields } from "@/components/admin/CollectionBlockFields";
+import {
+  GovernanceDiagramFields,
+  ImageDividerFields,
+  ImageFields,
+  MediaTextFields,
+  MethodJourneyFields,
+  RolesEcosystemFields,
+  SplitHeroFields,
+} from "./landing-block-fields";
+import { BlockOutline, blockSummary, moveItem } from "./landing-block-outline";
+import {
+  GovernanceDiagramSection,
+  ImageDividerSection,
+  MediaTextSection,
+  MethodJourneySection,
+  RolesEcosystemSection,
+  SplitHeroSection,
+} from "@/components/landing-blocks/editorial-blocks";
+import { CardGridSection } from "@/components/landing-blocks/card-grid-section";
+import { blockProblems, validateBlocks } from "@/lib/landing-block-validation";
 import {
   landingPagesApi,
+  TOPIC_COLLECTION_TEMPLATE_PARAM,
+  type CollectionItem,
   type LandingPageBlock,
   type LandingPageDto,
   type LandingPageStatus,
   type LandingPagePillar,
   type CardGridCard,
+  type CardGridStyle,
   type LandingPageCTA,
 } from "@/lib/api-landing-pages";
 
@@ -242,7 +270,122 @@ const BLOCK_TEMPLATES: Record<LandingPageBlock["type"], () => LandingPageBlock> 
     }),
     image: () => ({ type: "image", url: "", alt: "", caption: "" }),
     faq: () => ({ type: "faq", heading: "", items: [] }),
+    collection: () => ({
+      type: "collection",
+      key: newKey(),
+      heading: "",
+      intro: "",
+      layout: "cards",
+      items: [],
+    }),
+    splitHero: () => ({
+      type: "splitHero",
+      eyebrow: "",
+      title: "Headline",
+      subtitle: "",
+      buttons: [{ label: "Talk to us", href: "/contact", variant: "primary" }],
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+    }),
+    mediaText: () => ({
+      type: "mediaText",
+      eyebrow: "",
+      heading: "Section heading",
+      bodyHtml: "",
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+      imageSide: "right",
+      theme: "light",
+      buttons: [],
+    }),
+    governanceDiagram: () => ({
+      type: "governanceDiagram",
+      eyebrow: "",
+      heading: "Governance",
+      intro: "",
+      inputs: ["Input one", "Input two"],
+      steps: [
+        { title: "Step one", description: "" },
+        { title: "Step two", description: "" },
+        { title: "Step three", description: "" },
+        { title: "Step four", description: "" },
+      ],
+      feedbackLabel: "Review informs the next cycle",
+      guardrailsLabel: "Applies throughout",
+      guardrails: ["Guardrail"],
+      caption: "Caption",
+    }),
+    rolesEcosystem: () => ({
+      type: "rolesEcosystem",
+      eyebrow: "",
+      heading: "Roles",
+      intro: "",
+      centerLabel: "Centre",
+      centerDescription: "",
+      roles: [
+        { title: "Role one", description: "" },
+        { title: "Role two", description: "" },
+        { title: "Role three", description: "" },
+      ],
+      caption: "Caption",
+    }),
+    methodJourney: () => ({
+      type: "methodJourney",
+      eyebrow: "North Star Method™",
+      heading: "Journey",
+      intro: "",
+      steps: [
+        { code: "01", title: "Assess", description: "" },
+        { code: "02", title: "Define", description: "" },
+        { code: "03", title: "Deliver", description: "" },
+        { code: "04", title: "Outcomes", description: "" },
+      ],
+      throughline: "",
+      theme: "dark",
+    }),
+    imageDivider: () => ({
+      type: "imageDivider",
+      image: { url: "", alt: "", focalX: 50, focalY: 50 },
+      height: "md",
+      caption: "",
+    }),
   };
+
+// Starter layout for a topic collection page: header with image, intro
+// copy, one curated collection section, and a closing call to action.
+function topicCollectionTemplate(
+  title: string,
+  items: CollectionItem[] = [],
+): LandingPageBlock[] {
+  return [
+    {
+      type: "hero",
+      eyebrow: "Topic collection",
+      title: title || "Topic title",
+      subtitle: "One-sentence summary of what this collection covers.",
+      theme: "nebula",
+      imageUrl: "",
+    },
+    {
+      type: "richText",
+      heading: "",
+      bodyHtml: "<p>Introduce the topic and explain why these resources belong together.</p>",
+    },
+    {
+      type: "collection",
+      key: newKey(),
+      heading: "Resources",
+      intro: "",
+      layout: "cards",
+      items,
+    },
+    {
+      type: "cta",
+      heading: "Want to talk it through?",
+      body: "",
+      buttons: [{ label: "Talk to us", href: "/contact", variant: "primary" }],
+      theme: "nebula",
+    },
+  ];
+}
 
 const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
   hero: "Hero",
@@ -251,10 +394,105 @@ const BLOCK_LABELS: Record<LandingPageBlock["type"], string> = {
   cta: "Call to action",
   image: "Image",
   faq: "FAQ",
+  collection: "Topic collection",
+  splitHero: "Split hero (photo)",
+  mediaText: "Media + text",
+  governanceDiagram: "Governance diagram",
+  rolesEcosystem: "Roles ecosystem",
+  methodJourney: "Method journey",
+  imageDivider: "Image divider",
 };
 
+// Block types with a live in-editor preview (the editorial blocks render the
+// exact public component so editors can check layout before saving).
+const PREVIEWABLE = new Set<LandingPageBlock["type"]>([
+  "cardGrid",
+  "splitHero",
+  "mediaText",
+  "governanceDiagram",
+  "rolesEcosystem",
+  "methodJourney",
+  "imageDivider",
+]);
+
+function BlockPreview({ block }: { block: LandingPageBlock }) {
+  switch (block.type) {
+    case "cardGrid":
+      return <CardGridSection {...block} />;
+    case "splitHero":
+      return <SplitHeroSection {...block} />;
+    case "mediaText":
+      return <MediaTextSection {...block} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramSection {...block} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemSection {...block} />;
+    case "methodJourney":
+      return <MethodJourneySection {...block} />;
+    case "imageDivider":
+      return <ImageDividerSection {...block} />;
+    default:
+      return null;
+  }
+}
+
+const LINKED_ITEM_KINDS = new Set<string>([
+  "post",
+  "white_paper",
+  "polaris_episode",
+  "video",
+  "case_study",
+  "application",
+  "model",
+  "collateral",
+]);
+
+// Initial draft for a new page. `?template=topic-collection` starts from the
+// topic collection layout; `&itemKind=…&itemId=…` pre-adds that item to its
+// collection section (used by the item editors' "Topic collections" card).
+function initialDraftFromSearch(search: string): Draft {
+  const params = new URLSearchParams(search);
+  if (params.get("template") !== TOPIC_COLLECTION_TEMPLATE_PARAM) return EMPTY_DRAFT;
+  const itemKind = params.get("itemKind");
+  const itemId = params.get("itemId");
+  const items: CollectionItem[] =
+    itemKind && itemId && LINKED_ITEM_KINDS.has(itemKind)
+      ? [{ kind: itemKind as CollectionItem["kind"], refId: itemId }]
+      : [];
+  const blocks = topicCollectionTemplate("", items);
+  return { ...EMPTY_DRAFT, blocks, blockKeys: blocks.map(() => newKey()) };
+}
+
+// Appends the topic collection template to an existing page. When the page
+// already has a header, the template's own hero is skipped so the page
+// doesn't end up with two.
+function appendTopicCollectionTemplate(d: Draft): Draft {
+  if (d.blocks.length === 0) {
+    const blocks = topicCollectionTemplate(d.title);
+    return { ...d, blocks, blockKeys: blocks.map(() => newKey()) };
+  }
+  const hasHeader = d.blocks.some((b) => b.type === "hero" || b.type === "splitHero");
+  const extra = topicCollectionTemplate(d.title).filter(
+    (b) => !(hasHeader && b.type === "hero"),
+  );
+  return {
+    ...d,
+    blocks: [...d.blocks, ...extra],
+    blockKeys: [...d.blockKeys, ...extra.map(() => newKey())],
+  };
+}
+
 export default function LandingPageEdit({ id }: Props) {
+  const search = useSearch();
+  // Re-mount the new-page editor when its starter query changes (e.g. going
+  // from "New topic collection" to "New landing page") so the draft resets.
+  return <LandingPageEditInner key={id ?? `new:${search}`} id={id} search={search} />;
+}
+
+function LandingPageEditInner({ id, search }: Props & { search: string }) {
   const isNew = !id;
+  const isCollectionStart =
+    isNew && new URLSearchParams(search).get("template") === TOPIC_COLLECTION_TEMPLATE_PARAM;
   const qc = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -265,6 +503,7 @@ export default function LandingPageEdit({ id }: Props) {
     queryKey: ["admin-landing-page", id],
     queryFn: () => landingPagesApi.getAdmin(id as string),
     enabled: !isNew,
+    refetchOnMount: "always",
   });
 
   const servicesQ = useQuery({
@@ -273,7 +512,9 @@ export default function LandingPageEdit({ id }: Props) {
   });
   const allServices: ServiceWithSolutions[] = servicesQ.data?.items ?? [];
 
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() =>
+    isNew ? initialDraftFromSearch(search) : EMPTY_DRAFT,
+  );
   const [hydrated, setHydrated] = useState(isNew);
   const [heroPickerOpen, setHeroPickerOpen] = useState(false);
   const [ogPickerOpen, setOgPickerOpen] = useState(false);
@@ -283,18 +524,24 @@ export default function LandingPageEdit({ id }: Props) {
   const availableSolutions = selectedService?.solutions ?? [];
 
   useEffect(() => {
-    if (existingQ.data && !hydrated) {
+    // Hydrate only from a fetch made after this editor opened. A cached copy
+    // can predate an import or another admin's save, and saving it would
+    // silently overwrite the newer content.
+    if (existingQ.data && existingQ.isFetchedAfterMount && !hydrated) {
       setDraft(toDraft(existingQ.data));
       setHydrated(true);
     }
-  }, [existingQ.data, hydrated]);
+  }, [existingQ.data, existingQ.isFetchedAfterMount, hydrated]);
 
   const createMut = useMutation({
     mutationFn: () => landingPagesApi.create(draftToInput(draft)),
     onSuccess: (row) => {
       toast({ title: "Landing page created" });
       qc.invalidateQueries({ queryKey: ["admin-landing-pages"] });
-      setLocation(`/site-config/landing-pages/${row.id}/edit`);
+      qc.invalidateQueries({ queryKey: ["topic-collection-membership"] });
+      // Replace the /new entry so Back returns to wherever the editor was
+      // opened from (e.g. the item whose card started this collection).
+      setLocation(`/site-config/landing-pages/${row.id}/edit`, { replace: true });
     },
     onError: (e: Error) =>
       toast({
@@ -311,6 +558,7 @@ export default function LandingPageEdit({ id }: Props) {
       qc.invalidateQueries({ queryKey: ["admin-landing-pages"] });
       qc.invalidateQueries({ queryKey: ["admin-landing-page", id] });
       qc.invalidateQueries({ queryKey: ["landing-page", row.slug] });
+      qc.invalidateQueries({ queryKey: ["topic-collection-membership"] });
       // If the slug just changed, the public renderer's cache under the
       // old slug would otherwise serve stale content (or show the page at
       // a URL that should now 404) until the entry naturally expires.
@@ -335,14 +583,32 @@ export default function LandingPageEdit({ id }: Props) {
       toast({ title: "Title is required", variant: "destructive" });
       return;
     }
+    const blockErrors = validateBlocks(draft.blocks, BLOCK_LABELS);
+    if (blockErrors.length > 0) {
+      toast({
+        title: "Fix these blocks before saving",
+        description: blockErrors.slice(0, 4).join(" · "),
+        variant: "destructive",
+      });
+      return;
+    }
     if (isNew) createMut.mutate();
     else updateMut.mutate();
   };
 
-  const addBlock = (type: LandingPageBlock["type"]) =>
+  const addBlock = (type: LandingPageBlock["type"], variant?: "insights") =>
     setDraft((d) => ({
       ...d,
-      blocks: [...d.blocks, BLOCK_TEMPLATES[type]()],
+      blocks: [...d.blocks, variant === "insights" ? {
+        type: "collection" as const,
+        key: newKey(),
+        variant,
+        heading: "Insights",
+        intro: "",
+        layout: "cards" as const,
+        items: [],
+        viewAll: { enabled: false, label: "View all Insights", url: "/insights" },
+      } : BLOCK_TEMPLATES[type]()],
       blockKeys: [...d.blockKeys, newKey()],
     }));
 
@@ -359,6 +625,47 @@ export default function LandingPageEdit({ id }: Props) {
       blockKeys: d.blockKeys.filter((_, i) => i !== index),
     }));
 
+  const moveBlockTo = (from: number, to: number) =>
+    setDraft((d) => ({
+      ...d,
+      blocks: moveItem(d.blocks, from, to),
+      blockKeys: moveItem(d.blockKeys, from, to),
+    }));
+
+  // "Zoom out" controls for long pages: an outline view for reordering and
+  // per-section collapse. Collapse state is keyed by the stable block key so
+  // it survives reordering; it is editor-only and never saved.
+  const [outlineView, setOutlineView] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const blockRefs = useRef(new Map<string, HTMLDivElement>());
+  const toggleCollapsed = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const openBlockFromOutline = (index: number) => {
+    const key = draft.blockKeys[index];
+    if (!key) return;
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+    setOutlineView(false);
+    setFocusKey(key);
+  };
+  useEffect(() => {
+    if (!focusKey || outlineView) return;
+    const el = blockRefs.current.get(focusKey);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      setFocusKey(null);
+    }
+  }, [focusKey, outlineView]);
+
   const moveBlock = (index: number, dir: -1 | 1) =>
     setDraft((d) => {
       const target = index + dir;
@@ -371,8 +678,13 @@ export default function LandingPageEdit({ id }: Props) {
     });
 
   const title = useMemo(
-    () => (isNew ? "New landing page" : draft.title || "Landing page"),
-    [isNew, draft.title],
+    () =>
+      isNew
+        ? isCollectionStart
+          ? "New topic collection"
+          : "New landing page"
+        : draft.title || "Landing page",
+    [isNew, isCollectionStart, draft.title],
   );
 
   const onExport = async () => {
@@ -400,7 +712,7 @@ export default function LandingPageEdit({ id }: Props) {
     }
   };
 
-  if (!isNew && existingQ.isLoading) {
+  if (!isNew && (existingQ.isLoading || (!hydrated && !existingQ.isError))) {
     return (
       <AdminLayout title="Landing page" crumbs={[{ label: "Admin", href: "/" }]}>
         <div className="text-muted-foreground">Loading…</div>
@@ -515,44 +827,156 @@ export default function LandingPageEdit({ id }: Props) {
 
           {/* Blocks */}
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
               <CardTitle>Blocks</CardTitle>
+              {draft.blocks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {!outlineView && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setCollapsed(new Set(draft.blockKeys))}
+                        data-testid="button-collapse-all-blocks"
+                      >
+                        Collapse all
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setCollapsed(new Set())}
+                        data-testid="button-expand-all-blocks"
+                      >
+                        Expand all
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant={outlineView ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOutlineView((v) => !v)}
+                    aria-pressed={outlineView}
+                    data-testid="button-toggle-outline"
+                  >
+                    <ListTree className="mr-1 h-4 w-4" />
+                    {outlineView ? "Back to full editor" : "Outline & reorder"}
+                  </Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               {draft.blocks.length === 0 && (
                 <p className="text-sm text-muted-foreground">
-                  No blocks yet. Add a hero, then build up the page below.
+                  No blocks yet. Add a hero, then build up the page below — or
+                  start from the topic collection template.
                 </p>
               )}
-              {draft.blocks.map((block, i) => (
-                <BlockEditor
-                  key={draft.blockKeys[i] ?? i}
-                  index={i}
-                  total={draft.blocks.length}
-                  block={block}
-                  disabled={!canWrite}
-                  onChange={(next) => updateBlock(i, next)}
-                  onRemove={() => removeBlock(i)}
-                  onMove={(dir) => moveBlock(i, dir)}
-                />
-              ))}
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
-                {(Object.keys(BLOCK_TEMPLATES) as LandingPageBlock["type"][]).map(
-                  (t) => (
-                    <Button
-                      key={t}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addBlock(t)}
-                      disabled={!canWrite}
-                      data-testid={`button-add-block-${t}`}
+              {outlineView ? (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    Drag rows (or use the arrows) to reorder sections. Changes apply when you save.
+                  </p>
+                  <BlockOutline
+                    blocks={draft.blocks}
+                    keys={draft.blockKeys}
+                    labelFor={blockTypeLabel}
+                    disabled={!canWrite}
+                    onMove={moveBlockTo}
+                    onEdit={openBlockFromOutline}
+                    onToggleHidden={(i) => updateBlock(i, { ...draft.blocks[i]!, hidden: !draft.blocks[i]!.hidden })}
+                  />
+                </>
+              ) : (
+                draft.blocks.map((block, i) => {
+                  const key = draft.blockKeys[i] ?? String(i);
+                  return (
+                    <div
+                      key={key}
+                      ref={(el) => {
+                        if (el) blockRefs.current.set(key, el);
+                        else blockRefs.current.delete(key);
+                      }}
+                      className="scroll-mt-24"
                     >
-                      <Plus className="h-3 w-3 mr-1" />
-                      {BLOCK_LABELS[t]}
-                    </Button>
-                  ),
-                )}
+                      <BlockEditor
+                        index={i}
+                        total={draft.blocks.length}
+                        block={block}
+                        disabled={!canWrite}
+                        collapsed={collapsed.has(key)}
+                        onToggleCollapsed={() => toggleCollapsed(key)}
+                        onChange={(next) => updateBlock(i, next)}
+                        onRemove={() => removeBlock(i)}
+                        onMove={(dir) => moveBlock(i, dir)}
+                      />
+                    </div>
+                  );
+                })
+              )}
+              <div className="space-y-3 pt-2 border-t border-border">
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                  <Library className="h-4 w-4 text-primary" />
+                  <span className="mr-auto text-sm">
+                    <span className="font-medium">Topic collections</span>{" "}
+                    <span className="text-muted-foreground">
+                      — a curated set of library items and links.
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => addBlock("collection")}
+                    disabled={!canWrite}
+                    data-testid="button-add-block-collection"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Add topic collection section
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => addBlock("collection", "insights")}
+                    disabled={!canWrite}
+                    data-testid="button-add-block-insights"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Add Insights collection
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDraft(appendTopicCollectionTemplate)}
+                    disabled={!canWrite}
+                    data-testid="button-topic-collection-template"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    {draft.blocks.length === 0
+                      ? "Use topic collection template"
+                      : "Append topic collection template"}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(BLOCK_TEMPLATES) as LandingPageBlock["type"][])
+                    .filter((t) => t !== "collection")
+                    .map((t) => (
+                      <Button
+                        key={t}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => addBlock(t)}
+                        disabled={!canWrite}
+                        data-testid={`button-add-block-${t}`}
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        {BLOCK_LABELS[t]}
+                      </Button>
+                    ))}
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -1011,9 +1435,17 @@ interface BlockEditorProps {
   total: number;
   block: LandingPageBlock;
   disabled: boolean;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onChange: (next: LandingPageBlock) => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
+}
+
+function blockTypeLabel(block: LandingPageBlock): string {
+  return block.type === "collection" && block.variant === "insights"
+    ? "Insights collection"
+    : BLOCK_LABELS[block.type];
 }
 
 function BlockEditor({
@@ -1021,23 +1453,66 @@ function BlockEditor({
   total,
   block,
   disabled,
+  collapsed,
+  onToggleCollapsed,
   onChange,
   onRemove,
   onMove,
 }: BlockEditorProps) {
+  const [showPreview, setShowPreview] = useState(false);
+  const problems = blockProblems(block);
   return (
     <div
       className="rounded-lg border border-border bg-card/50 p-4 space-y-3"
       data-testid={`block-${index}-${block.type}`}
     >
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          data-testid={`button-toggle-block-${index}`}
+        >
+          {collapsed ? (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          )}
           <span className="text-xs font-mono uppercase tracking-wide text-muted-foreground">
             #{index + 1}
           </span>
-          <span className="text-sm font-medium">{BLOCK_LABELS[block.type]}</span>
-        </div>
-        <div className="flex items-center gap-1">
+          <span className="shrink-0 text-sm font-medium">{blockTypeLabel(block)}</span>
+          {block.hidden && <span className="text-xs font-medium text-muted-foreground">Hidden</span>}
+          {collapsed && blockSummary(block) && (
+            <span className="min-w-0 truncate text-sm text-muted-foreground">— {blockSummary(block)}</span>
+          )}
+        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => onChange({ ...block, hidden: !block.hidden })}
+            aria-label={`${block.hidden ? "Show" : "Hide"} section ${index + 1}`}
+            aria-pressed={Boolean(block.hidden)}
+            data-testid={`button-visibility-block-${index}`}
+          >
+            {block.hidden ? "Show" : "Hide"}
+          </Button>
+          {!collapsed && PREVIEWABLE.has(block.type) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowPreview((v) => !v)}
+              aria-pressed={showPreview}
+              data-testid={`button-preview-block-${index}`}
+            >
+              {showPreview ? "Hide preview" : "Preview"}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -1070,7 +1545,24 @@ function BlockEditor({
           </Button>
         </div>
       </div>
-      <BlockFields block={block} disabled={disabled} onChange={onChange} />
+      {problems.length > 0 && (
+        <p role="status" className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          Needs attention: {problems.join("; ")}
+        </p>
+      )}
+      {block.hidden && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Hidden from the public page after saving. Content and position are preserved; choose Show to restore it.
+        </p>
+      )}
+      {!collapsed && <BlockFields block={block} disabled={disabled} onChange={onChange} />}
+      {!collapsed && showPreview && PREVIEWABLE.has(block.type) && (
+        <div className="overflow-hidden rounded-lg border border-border" data-testid={`block-preview-${index}`}>
+          <div className="pointer-events-none origin-top-left">
+            <BlockPreview block={block} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1134,6 +1626,48 @@ function BlockFields({
               disabled={disabled}
             />
           </FormField>
+          <FormField
+            label="Header image (optional)"
+            hint="Shown behind the headline with a dark overlay so text stays readable."
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                value={block.imageUrl ?? ""}
+                onChange={(e) => onChange({ ...block, imageUrl: e.target.value })}
+                placeholder="https://…"
+                disabled={disabled}
+                className="flex-1 font-mono text-xs"
+                data-testid="input-hero-header-image"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImagePickerOpen(true)}
+                disabled={disabled}
+              >
+                <ImageIcon className="h-4 w-4 mr-1.5" />
+                {block.imageUrl ? "Change" : "Pick image"}
+              </Button>
+            </div>
+            {block.imageUrl && (
+              <img
+                src={mediaUrl(block.imageUrl)}
+                alt=""
+                className="mt-1 h-28 w-full object-cover rounded border border-border"
+              />
+            )}
+          </FormField>
+          <MediaPickerModal
+            open={imagePickerOpen}
+            onClose={() => setImagePickerOpen(false)}
+            onSelect={(item: MediaItem) => {
+              onChange({ ...block, imageUrl: mediaUrl(item) });
+              setImagePickerOpen(false);
+            }}
+            title="Pick header image"
+            kind="image"
+          />
         </div>
       );
 
@@ -1246,6 +1780,23 @@ function BlockFields({
 
     case "faq":
       return <FaqFields block={block} disabled={disabled} onChange={onChange} />;
+
+    case "collection":
+      return (
+        <CollectionBlockFields block={block} disabled={disabled} onChange={onChange} />
+      );
+    case "splitHero":
+      return <SplitHeroFields block={block} disabled={disabled} onChange={onChange} />;
+    case "mediaText":
+      return <MediaTextFields block={block} disabled={disabled} onChange={onChange} />;
+    case "governanceDiagram":
+      return <GovernanceDiagramFields block={block} disabled={disabled} onChange={onChange} />;
+    case "rolesEcosystem":
+      return <RolesEcosystemFields block={block} disabled={disabled} onChange={onChange} />;
+    case "methodJourney":
+      return <MethodJourneyFields block={block} disabled={disabled} onChange={onChange} />;
+    case "imageDivider":
+      return <ImageDividerFields block={block} disabled={disabled} onChange={onChange} />;
   }
 }
 
@@ -1265,6 +1816,7 @@ function CardGridFields({
     });
   const removeCard = (i: number) =>
     onChange({ ...block, cards: block.cards.filter((_, idx) => idx !== i) });
+  const isStatistic = block.cardStyle === "statistic";
   const addCard = () =>
     onChange({
       ...block,
@@ -1294,6 +1846,23 @@ function CardGridFields({
           />
         </FormField>
       </FieldRow>
+      <FormField label="Card style">
+        <Select
+          value={block.cardStyle ?? "standard"}
+          onValueChange={(v) =>
+            onChange({ ...block, cardStyle: v as CardGridStyle })
+          }
+          disabled={disabled}
+        >
+          <SelectTrigger data-testid="select-card-style">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="standard">Standard</SelectItem>
+            <SelectItem value="statistic">Statistic (large highlighted figure)</SelectItem>
+          </SelectContent>
+        </Select>
+      </FormField>
       <div className="space-y-2">
         {block.cards.map((c, i) => (
           <div
@@ -1314,9 +1883,10 @@ function CardGridFields({
               </Button>
             </div>
             <FieldRow>
-              <FormField label="Code">
+              <FormField label={isStatistic ? "Statistic (e.g. 73%)" : "Code"}>
                 <Input
                   value={c.code ?? ""}
+                  placeholder={isStatistic ? "73%, 3.1x, $4.2M" : undefined}
                   onChange={(e) => updateCard(i, { ...c, code: e.target.value })}
                   disabled={disabled}
                 />
@@ -1443,6 +2013,29 @@ function CtaFields({
           disabled={disabled}
         />
       </FormField>
+      <div className="flex items-center justify-between rounded border border-border bg-background p-3">
+        <span className="text-sm">Quiet background photo (dark scrim, decorative)</span>
+        <Switch
+          checked={Boolean(block.backgroundImage)}
+          onCheckedChange={(on) =>
+            onChange({
+              ...block,
+              backgroundImage: on ? { url: "", alt: "", focalX: 50, focalY: 50 } : null,
+            })
+          }
+          disabled={disabled}
+          aria-label="Use a background photo"
+        />
+      </div>
+      {block.backgroundImage && (
+        <ImageFields
+          label="Background photo"
+          image={block.backgroundImage}
+          disabled={disabled}
+          altHint="Decorative: rendered with empty alt regardless."
+          onChange={(backgroundImage) => onChange({ ...block, backgroundImage })}
+        />
+      )}
       <div className="space-y-2">
         {block.buttons.map((b, i) => (
           <div

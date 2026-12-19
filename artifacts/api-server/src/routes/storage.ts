@@ -10,6 +10,7 @@ import {
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { stashSpeUpload } from "../lib/storage/spe/uploadCache";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import { PublicImageCacheBypass, cachedPublicImage, isCacheablePublicImage, publicImageIdentity } from "../lib/storage/publicImageCache";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -261,6 +262,7 @@ async function streamObjectToResponse(
   format: ThumbnailFormat = "webp",
   /** Original upload filename (from the media row), used for Content-Disposition on PDFs. */
   originalName?: string | null,
+  revalidate = false,
 ): Promise<void> {
   const contentType = source.headers.get("content-type") ?? "application/octet-stream";
 
@@ -340,7 +342,7 @@ async function streamObjectToResponse(
       : "private, max-age=3600";
     res.status(source.status);
     res.setHeader("Content-Type", format === "jpeg" ? "image/jpeg" : "image/webp");
-    res.setHeader("Cache-Control", thumbnailCacheControl);
+    res.setHeader("Cache-Control", revalidate ? "private, no-cache, max-age=0, must-revalidate" : thumbnailCacheControl);
     const resized = sharp()
       .rotate()
       .resize({ width: width!, withoutEnlargement: true });
@@ -355,6 +357,7 @@ async function streamObjectToResponse(
 
   res.status(source.status);
   source.headers.forEach((value, key) => res.setHeader(key, value));
+  if (revalidate) res.setHeader("Cache-Control", "private, no-cache, max-age=0, must-revalidate");
   // Override the stored content-type with the sniffed one so browsers
   // display images inline instead of downloading them as binary blobs.
   if (sniffedContentType) res.setHeader("Content-Type", sniffedContentType);
@@ -579,9 +582,9 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     // Single indexed lookup. Cheap. The route used to skip this entirely
     // and resolve straight against GCS; the cost (one Postgres point read)
     // buys us SPE/GCS dispatch and crash-safe rollback.
-    const overlay = await db.query.mediaTable.findFirst({
+    let overlay = await db.query.mediaTable.findFirst({
       where: eq(mediaTable.storageKey, storageKey),
-      columns: { storageKey: true, speFileId: true, speContainerId: true, originalName: true },
+      columns: { storageKey: true, speFileId: true, speContainerId: true, originalName: true, mime: true, byteSize: true },
     });
 
     // Legacy `assets` rows (e.g. white-paper PDFs uploaded pre-media-table)
@@ -591,12 +594,35 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     if (!overlay) {
       const legacyAsset = await db.query.assetsTable.findFirst({
         where: eq(assetsTable.storageKey, storageKey),
-        columns: { originalName: true },
+        columns: { storageKey: true, speFileId: true, speContainerId: true, originalName: true, mimeType: true, size: true },
       });
       originalName = legacyAsset?.originalName ?? null;
+      if (legacyAsset) {
+        overlay = { ...legacyAsset, mime: legacyAsset.mimeType, byteSize: legacyAsset.size };
+      }
     }
 
     let response: globalThis.Response;
+    // The media-library route is public; private customer assets use separate
+    // authenticated routes/tables and must never enter this cache. Resolve the
+    // row on every request so deleted/replaced identities cannot hit old entries.
+    if (overlay && isCacheablePublicImage(overlay)) {
+      try {
+        response = await cachedPublicImage(
+          publicImageIdentity(overlay), parseWidth(req), parseFormat(req),
+          () => objectStorageService.downloadObject(objectStorageService.speRef(
+            overlay.storageKey, overlay.speFileId!, overlay.speContainerId!,
+          )),
+        );
+        await streamObjectToResponse(response, res, null, parseFormat(req), originalName, true);
+        return;
+      } catch (error) {
+        // Busy queue, oversized download or pixel-limit images: serve them
+        // through the uncached streaming path below instead of a 500.
+        if (!(error instanceof PublicImageCacheBypass)) throw error;
+        req.log.debug({ storageKey, reason: error.message }, "Public image cache bypassed");
+      }
+    }
     if (overlay?.speFileId) {
       // Migrated row → read via SPE. The ref shape carries speFileId so
       // `downloadObject` dispatches to the SPE backend internally; pass
@@ -639,6 +665,7 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
       parseWidth(req),
       parseFormat(req),
       originalName,
+      true,
     );
   } catch (error) {
     if (error instanceof ObjectNotFoundError) {

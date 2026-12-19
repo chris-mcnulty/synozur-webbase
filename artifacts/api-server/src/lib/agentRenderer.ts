@@ -1,3 +1,4 @@
+import { answers, hero, sprintSchema, buyerRoute } from "../../../../lib/public-pages/index.mjs";
 import { boardIsPublic, boardRoster } from "./board";
 /**
  * Agent / crawler prerenderer.
@@ -26,6 +27,7 @@ import type { SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   db,
+  siteSettingsTable,
   postsTable,
   servicesTable,
   solutionsTable,
@@ -46,10 +48,17 @@ import {
   polarisEpisodesTable,
   postTags,
   tagsTable,
+  landingPagesTable,
+  landingPageBlocks,
+  isLandingPagePubliclyVisible,
 } from "@workspace/db";
 import { resolveOgData, htmlEscape, SITE_NAME, type OgData } from "./ogResolver";
 import { siteOrigin } from "./siteOrigin";
 import { ricosToHtml } from "./ricos";
+import {
+  buildLandingPageJsonLd,
+  renderLandingPageBlocksHtml,
+} from "./landingPageContent";
 
 // Primary public sections every rendered page links to, so an agent can crawl
 // outward from wherever it landed. Mirrors the SPA's primary nav.
@@ -134,13 +143,20 @@ function footerHtml(origin: string): string {
  * Wrap resolved metadata + a body fragment into a complete HTML document.
  * Exported for unit testing the document shell without a DB.
  */
-export function renderAgentDocument(og: OgData, mainHtml: string): string {
+export function renderAgentDocument(
+  og: OgData,
+  mainHtml: string,
+  jsonLd?: Record<string, unknown> | null,
+): string {
   const t = htmlEscape(og.title);
   const d = htmlEscape(og.description);
   const img = htmlEscape(og.image);
   const url = htmlEscape(og.url);
   const sn = htmlEscape(SITE_NAME);
   const origin = siteOrigin();
+  const jsonLdTag = jsonLd
+    ? `\n<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -160,7 +176,7 @@ export function renderAgentDocument(og: OgData, mainHtml: string): string {
 <meta name="twitter:image" content="${img}" />
 <link rel="canonical" href="${url}" />
 <link rel="icon" type="image/x-icon" href="${origin}/favicon.ico" />
-<link rel="icon" type="image/png" href="${origin}/favicon.png" />
+<link rel="icon" type="image/png" href="${origin}/favicon.png" />${jsonLdTag}
 </head>
 <body>
 <header>
@@ -179,8 +195,43 @@ ${footerHtml(origin)}
 // Each returns an HTML fragment, or "" when there is no content to render (the
 // orchestrator then falls back to the generic og title + description body).
 
+async function isTribalLandingPageVisible(): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select()
+      .from(landingPagesTable)
+      .where(eq(landingPagesTable.slug, "tribal-first-nations"))
+      .limit(1);
+    return !!row && isLandingPagePubliclyVisible(row);
+  } catch {
+    return false;
+  }
+}
+
 async function renderHome(origin: string, og: OgData): Promise<string> {
-  const intro = `<h1>${htmlEscape(SITE_NAME)}</h1>\n<p>${htmlEscape(og.description)}</p>`;
+  const [settings] = await db
+    .select({ copy: siteSettingsTable.homeContent })
+    .from(siteSettingsTable)
+    .where(eq(siteSettingsTable.id, 1))
+    .limit(1)
+    .catch(() => []);
+  const intro = `<h1>${htmlEscape(settings?.copy?.heroHeadline ?? hero.headline)}</h1>
+<p>${htmlEscape(settings?.copy?.heroSubheadline ?? hero.summary)}</p>
+<h2><a href="/sprint#engagement">${htmlEscape(settings?.copy?.sprintHeadline ?? "The AI & North Star Sprint")}</a></h2>
+<p>${htmlEscape(settings?.copy?.sprintBody ?? answers[1].text)}</p><p>${htmlEscape(answers[0].text)}</p>
+<a href="/sprint#deliverables">What you’ll take away</a>`;
+  const tribalVisible = await isTribalLandingPageVisible();
+  const audienceItems = [
+    "<li>Founder-led and PE-backed CEOs</li>",
+    "<li>Boards and portfolio operators</li>",
+    "<li>COOs, CTOs, and emerging Chief AI Officers</li>",
+    ...(tribalVisible
+      ? [
+          `<li><a href="${origin}/tribal-first-nations">U.S. Tribal Nations &amp; Canadian First Nations — Explore the Champion System</a></li>`,
+        ]
+      : []),
+  ].join("\n");
+  const whoThisIsFor = `<section><h2>Who this is for</h2><p>Mid-market. Privately held. AI pressure is real — and time is limited.</p><ul>${audienceItems}</ul><p><a href="${origin}/fit">Is the Sprint right for you?</a> · <a href="${origin}/about">Why Synozur</a></p></section>`;
   try {
     const rows = await db
       .select({
@@ -189,20 +240,32 @@ async function renderHome(origin: string, og: OgData): Promise<string> {
         excerpt: postsTable.excerpt,
       })
       .from(postsTable)
-      .where(and(eq(postsTable.status, "published"), isNull(postsTable.deletedAt)))
+      .where(and(eq(postsTable.status, "published"), isNull(postsTable.deletedAt), publishedAtNullOrReachedSql(postsTable.publishedAt)))
       .orderBy(desc(postsTable.publishedAt))
       .limit(10);
-    if (!rows.length) return intro;
+    if (!rows.length) return `${intro}\n${whoThisIsFor}`;
     const items = rows
       .map(
         (r) =>
           `<li><a href="${origin}/insights/${encodeURIComponent(r.slug)}">${htmlEscape(r.title)}</a>${r.excerpt ? ` — ${htmlEscape(r.excerpt)}` : ""}</li>`,
       )
       .join("\n");
-    return `${intro}\n<section><h2>Latest insights</h2><ul>${items}</ul></section>`;
+    return `${intro}\n${whoThisIsFor}\n<section><h2>Latest insights</h2><ul>${items}</ul></section>`;
   } catch {
-    return intro;
+    return `${intro}\n${whoThisIsFor}`;
   }
+}
+
+async function renderFit(origin: string): Promise<string> {
+  const tribalVisible = await isTribalLandingPageVisible();
+  const tribalSection = tribalVisible
+    ? `\n<section><p>Tribal Nations &amp; First Nations</p><h2>Working with U.S. Tribal Nations and Canadian First Nations</h2><p>Build trusted, sustainable AI capability through the Champion System—grounded in community priorities, designed in partnership, and governed by each Nation.</p><p><a href="${origin}/tribal-first-nations">Learn more about Tribal Nations &amp; First Nations</a></p></section>`
+    : "";
+  return `<section><p>Is this right for you?</p><h1>This work requires a certain level of readiness.</h1><p>The Sprint is most effective when leadership teams are ready to step back, align on what matters, and make decisions that will shape how the organization operates.</p></section>
+<section><p>A strong fit</p><h2>The Sprint tends to create the most value when…</h2><ul><li>The leadership team recognizes that something is not working as it should — even if performance is still strong.</li><li>There is openness to rethinking how decisions are made and how priorities are set.</li><li>Strategic direction matters more than short-term activity.</li><li>AI is seen as an opportunity — but not yet fully understood at a leadership level.</li><li>Growth or change has introduced complexity that requires a more intentional operating model.</li></ul></section>
+<section><h2>This work requires leadership engagement.</h2><p>It is not something that can be delegated.</p></section>
+<section><p>A few honest caveats</p><h2>The Sprint may not be the right fit when…</h2><ul><li>The focus is on immediate implementation rather than clarity and direction.</li><li>Leadership alignment is not accessible at this stage.</li><li>The expectation is a predefined solution.</li></ul><p>If that's not the right time, that's okay. But when leadership is ready to define what matters — and align around it — that's where this work creates disproportionate impact.</p></section>${tribalSection}
+<section><p>The next step</p><h2>If this resonates, the next step is straightforward.</h2><p>The Sprint begins with a focused conversation to understand your current state, leadership context, and where alignment may be breaking down. From there, we determine if the Sprint is the right intervention — and how it would create value in your specific situation.</p><ul><li>A 30–45 minute working discussion with your leadership context in mind.</li><li>A clear perspective on where alignment may be limiting progress.</li><li>An initial view of how the Sprint would be structured for your organization.</li></ul><p>This is not a generic discovery call. It is a focused, high-value conversation designed to determine whether this work is worth doing — and what it would look like if it is.</p><p><a href="${origin}/book">Schedule the conversation</a> · <a href="${origin}/case-studies">Or explore more case studies</a></p></section>`;
 }
 
 async function renderInsightsList(origin: string): Promise<string> {
@@ -1418,6 +1481,28 @@ function renderTerms(): string {
 
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 
+const STATIC_AGENT_HUBS = new Set([
+  "board",
+  "insights",
+  "team",
+  "events",
+  "faq",
+  "solutions",
+  "case-studies",
+  "workshops",
+  "models",
+  "applications",
+  "library",
+  "webinars",
+  "polaris",
+  "about",
+  "fit",
+  "careers",
+  "services-overview",
+  "privacy",
+  "terms",
+]);
+
 async function renderMainContent(
   pathname: string,
   og: OgData,
@@ -1477,6 +1562,8 @@ async function renderMainContent(
         return renderPolarisList(origin);
       case "about":
         return renderAbout();
+      case "fit":
+        return renderFit(origin);
       case "careers":
         return renderCareersList();
       case "services-overview":
@@ -1528,25 +1615,98 @@ async function renderMainContent(
   }
 }
 
+async function renderLandingPage(
+  slug: string,
+  og: OgData,
+  origin: string,
+): Promise<{ html: string; jsonLd: Record<string, unknown> } | null> {
+  if (!/^[a-z0-9-]+$/i.test(slug)) return null;
+  const [row] = await db
+    .select()
+    .from(landingPagesTable)
+    .where(eq(landingPagesTable.slug, slug.toLowerCase()))
+    .limit(1);
+  if (!row || !isLandingPagePubliclyVisible(row)) return null;
+  const blocks = landingPageBlocks(row);
+  const canonicalUrl = row.seoCanonicalUrl?.trim()
+    ? (row.seoCanonicalUrl.trim().startsWith("/")
+      ? `${origin}${row.seoCanonicalUrl.trim()}`
+      : row.seoCanonicalUrl.trim())
+    : og.url;
+  return {
+    html: renderLandingPageBlocksHtml(blocks, origin, og.title),
+    jsonLd: buildLandingPageJsonLd(
+      { title: row.title, seoDescription: row.seoDescription ?? og.description, blocks },
+      canonicalUrl,
+      origin,
+      SITE_NAME,
+    ),
+  };
+}
+
 /**
  * Build a complete, content-rich HTML document for the given public pathname.
  * Always resolves to a non-empty document — unhandled routes and DB errors
  * degrade to the resolved title + description + site nav.
  */
 export async function buildAgentPageHtml(pathname: string): Promise<string> {
-  const og = await resolveOgData(pathname);
+  const og = await resolveOgData(buyerRoute(pathname) ? pathname.replace(/\/+$/, "") || "/" : pathname);
   const origin = siteOrigin();
   let main = "";
+  let jsonLd: Record<string, unknown> | null = null;
   try {
-    main = await renderMainContent(pathname, og, origin);
+    const clean = pathname.replace(/\/+$/, "") || "/";
+    const parts = clean.replace(/^\//, "").split("/");
+    if (buyerRoute(clean)) {
+      switch (clean) {
+        case "/sprint":
+          jsonLd = sprintSchema;
+          main = `<h1>The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most.</h1>
+          <h2>AI &amp; North Star Sprint questions</h2>` + answers.map(({id,question,text}) =>
+            `<h3 id="${id}">${htmlEscape(question)}</h3><p>${htmlEscape(text)
+              .replace('Book a conversation','<a href="/book">Book a conversation</a>')
+              .replace('contact us','<a href="/contact">contact us</a>')}</p>`).join('');
+          break;
+        case "/proof":
+          main = `<h1>Outcomes we can prove.</h1><p>Explore where teams started, where they landed and the measurable difference in between.</p>
+          <ul><li><a href="/case-studies/transforming-management-frameworks-at-microsoft">Transforming management frameworks at Microsoft</a></li>
+          <li><a href="/case-studies/ai-transformation-at-a-private-equity-portfolio-company">AI transformation at a private equity portfolio company</a></li></ul>
+          <a href="/case-studies">Explore more case studies</a>`;
+          break;
+        case "/book":
+          main = `<h1>Schedule the conversation.</h1><p>This is a focused working conversation — designed to understand your current context, where alignment may be breaking down, and whether the Sprint is the right next step.</p>
+          <h2>What to expect</h2><p>A 30–45 minute discussion grounded in your leadership context. Bring your role, the primary challenge you’re navigating and whether AI or operating model changes are part of the discussion.</p>
+          <h2>Choose a time</h2><p>Use the interactive Microsoft Bookings calendar with JavaScript enabled. You must select and confirm your own appointment. If the calendar is unavailable, <a href="/contact">contact us</a>.</p>`;
+          break;
+        case "/contact":
+          main = `<h1>Start the conversation.</h1><p>Tell us about the work you are doing. We read every message and reply personally — usually within two business days.</p>
+          <h2>Write to Synozur</h2><p>Use the interactive form with your name, company, email, inquiry type and message for consulting, partnerships, software support or general questions. Or email <a href="mailto:contactus@synozur.com">contactus@synozur.com</a>.</p>`;
+          break;
+        case "/fit":
+          main = await renderFit(origin) + '<p><a href="/sprint#audience">Who we help</a> · <a href="/sprint#adoption">How change lasts</a></p>';
+          break;
+        default:
+          main = await renderHome(origin, og);
+      }
+      main += `<p><a href="/sprint">AI &amp; North Star Sprint</a> · <a href="/fit">Is it a fit?</a> · <a href="/book">Book a conversation</a> · <a href="/contact">Contact us</a></p>
+      <p><a rel="service-desc" href="/api/enquiries/openapi.json">Enquiry draft API</a> — permission required; a person must review and send within 30 minutes. No automated bookings.</p>`;
+    } else if (parts.length === 1 && parts[0] && !STATIC_AGENT_HUBS.has(parts[0])) {
+      const lp = await renderLandingPage(parts[0], og, origin);
+      if (lp) {
+        main = lp.html;
+        jsonLd = lp.jsonLd;
+      }
+    } else {
+      main = await renderMainContent(pathname, og, origin);
+    }
   } catch {
     main = "";
   }
   if (!main) {
     main = `<h1>${htmlEscape(og.title)}</h1>\n<p>${htmlEscape(og.description)}</p>`;
   }
-  const html = renderAgentDocument(og, main);
-  return await boardIsPublic()
+  const html = renderAgentDocument(og, main, jsonLd);
+  return await boardIsPublic().catch(() => false)
     ? html.replace("</nav>", `<a href="${origin}/board">Board</a></nav>`)
     : html;
 }

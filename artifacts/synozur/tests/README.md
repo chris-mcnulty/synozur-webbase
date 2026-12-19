@@ -4,6 +4,11 @@ End-to-end + accessibility harness for the public marketing site.
 
 ## What's covered
 
+- **`asset-replacement.spec.ts`** — Isolated Media Library replacement UI
+  regression checks, with test-owned upload fixtures and intercepted API calls.
+  Runs without credentials or real storage. See [file replacement checks](asset-replacement.md)
+  for coverage, safety boundaries and the dedicated automatic test command.
+
 - **`services.spec.ts`** — Backlog #57. Walks home → Services nav →
   services overview → a service detail → a solution detail. Assertions
   are structural (link contracts), not editorial.

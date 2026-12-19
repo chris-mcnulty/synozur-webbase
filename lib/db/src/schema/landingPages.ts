@@ -137,6 +137,8 @@ export type HeroBlock = {
   title: string;
   subtitle?: string | null;
   theme?: "nebula" | "light" | null;
+  // Optional header image rendered behind the hero copy (topic pages).
+  imageUrl?: string | null;
 };
 
 export type RichTextBlock = {
@@ -154,11 +156,25 @@ export type CardGridBlockCard = {
   source?: string | null;
 };
 
+// "standard" (default, absent on older rows): Code is a small mono label.
+// "statistic": Code renders as a large highlighted figure (e.g. "73%").
+export const CARD_GRID_STYLES = ["standard", "statistic"] as const;
+export type CardGridStyle = (typeof CARD_GRID_STYLES)[number];
+
 export type CardGridBlock = {
   type: "cardGrid";
   heading?: string | null;
   intro?: string | null;
+  cardStyle?: CardGridStyle | null;
   cards: CardGridBlockCard[];
+};
+
+/** Photo reference shared by editorial blocks; focal values are 0–100 %. */
+export type LandingPageBlockImage = {
+  url: string;
+  alt: string;
+  focalX?: number | null;
+  focalY?: number | null;
 };
 
 export type CtaBlock = {
@@ -167,6 +183,68 @@ export type CtaBlock = {
   body?: string | null;
   buttons: LandingPageCTA[];
   theme?: "nebula" | "light" | null;
+  backgroundImage?: LandingPageBlockImage | null;
+};
+
+export type SplitHeroBlock = {
+  type: "splitHero";
+  eyebrow?: string | null;
+  title: string;
+  subtitle?: string | null;
+  buttons: LandingPageCTA[];
+  image: LandingPageBlockImage;
+};
+
+export type MediaTextBlock = {
+  type: "mediaText";
+  eyebrow?: string | null;
+  heading: string;
+  bodyHtml: string;
+  image: LandingPageBlockImage;
+  imageSide?: "left" | "right" | null;
+  theme?: "dark" | "light" | "tint" | null;
+  buttons?: LandingPageCTA[] | null;
+};
+
+export type GovernanceDiagramBlock = {
+  type: "governanceDiagram";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  inputs: string[];
+  steps: { title: string; description?: string | null }[];
+  feedbackLabel: string;
+  guardrailsLabel?: string | null;
+  guardrails: string[];
+  caption: string;
+};
+
+export type RolesEcosystemBlock = {
+  type: "rolesEcosystem";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  centerLabel: string;
+  centerDescription?: string | null;
+  roles: { title: string; description?: string | null }[];
+  caption: string;
+};
+
+export type MethodJourneyBlock = {
+  type: "methodJourney";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  steps: { code?: string | null; title: string; description?: string | null }[];
+  throughline?: string | null;
+  theme?: "dark" | "light" | null;
+};
+
+export type ImageDividerBlock = {
+  type: "imageDivider";
+  image: LandingPageBlockImage;
+  height?: "sm" | "md" | "lg" | null;
+  caption?: string | null;
 };
 
 export type ImageBlock = {
@@ -182,13 +260,68 @@ export type FaqBlock = {
   items: { q: string; a: string }[];
 };
 
-export type LandingPageBlock =
+// Topic collections: a curated, manually ordered set of library items
+// (or outside links) shown as a list, gallery, or cards. Linked items
+// pull title / description / thumbnail from their source record at read
+// time; the optional fields act as per-page overrides. Items whose source
+// isn't publicly visible are hidden on the public page until published.
+export const COLLECTION_ITEM_KINDS = [
+  "post",
+  "white_paper",
+  "polaris_episode",
+  "video",
+  "case_study",
+  "application",
+  "model",
+  // Any other Library row (events, workshops, webinars, trainings, …)
+  // referenced by its collateral id.
+  "collateral",
+  "external",
+] as const;
+export type CollectionItemKind = (typeof COLLECTION_ITEM_KINDS)[number];
+
+export const COLLECTION_LAYOUTS = ["list", "gallery", "cards"] as const;
+export type CollectionLayout = (typeof COLLECTION_LAYOUTS)[number];
+
+export type CollectionItem = {
+  kind: CollectionItemKind;
+  // Source record id (uuid, or collateral id). Null for external links.
+  refId?: string | null;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  // Required for external links; ignored for linked library items.
+  url?: string | null;
+  // Short label shown on the item, e.g. "White paper". Optional override.
+  label?: string | null;
+};
+
+export type CollectionBlock = {
+  type: "collection";
+  variant?: "library" | "insights";
+  viewAll?: { enabled: boolean; label?: string | null; url?: string | null } | null;
+  // Stable id so item editors can add themselves to a specific section.
+  key: string;
+  heading?: string | null;
+  intro?: string | null;
+  layout: CollectionLayout;
+  items: CollectionItem[];
+};
+
+export type LandingPageBlock = { hidden?: boolean } & (
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
   | CtaBlock
   | ImageBlock
-  | FaqBlock;
+  | FaqBlock
+  | CollectionBlock
+  | SplitHeroBlock
+  | MediaTextBlock
+  | GovernanceDiagramBlock
+  | RolesEcosystemBlock
+  | MethodJourneyBlock
+  | ImageDividerBlock);
 
 export const LANDING_PAGE_BLOCK_TYPES = [
   "hero",
@@ -197,6 +330,13 @@ export const LANDING_PAGE_BLOCK_TYPES = [
   "cta",
   "image",
   "faq",
+  "collection",
+  "splitHero",
+  "mediaText",
+  "governanceDiagram",
+  "rolesEcosystem",
+  "methodJourney",
+  "imageDivider",
 ] as const;
 export type LandingPageBlockType = (typeof LANDING_PAGE_BLOCK_TYPES)[number];
 

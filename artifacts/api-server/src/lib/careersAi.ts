@@ -7,11 +7,13 @@ import {
   type JobPosting,
 } from "@workspace/db";
 import { logger } from "./logger";
+import { activeAiProvider, completeText, logAiCallFailure } from "./ai/foundry";
 
-// #223 — Background AI scoring for inbound applications. Uses the AI
-// integrations proxy when AI_INTEGRATIONS_ANTHROPIC_* env vars are set; falls
-// back to a deterministic heuristic when the proxy is not configured so dev
-// and CI environments don't require a key. The score is a 0–100 integer plus
+// #223 — Background AI scoring for inbound applications. Uses the fast
+// Claude tier on Microsoft Foundry (or the disclosed Replit interim, see
+// lib/ai/foundry.ts); falls back to a deterministic heuristic when no
+// provider is configured or the call fails — failures log a warning naming
+// the provider and deployment. The score is a 0–100 integer plus
 // a short reasoning string saved on the application row.
 
 interface ScoreResult {
@@ -78,14 +80,11 @@ async function aiScore(
   app: JobApplication,
   job: JobPosting | null,
 ): Promise<ScoreResult> {
-  if (
-    !process.env["AI_INTEGRATIONS_ANTHROPIC_BASE_URL"] ||
-    !process.env["AI_INTEGRATIONS_ANTHROPIC_API_KEY"]
-  ) {
+  if (!activeAiProvider()) {
+    logger.info("careers-ai: no AI provider configured, using heuristic score");
     return heuristicScore(app, job);
   }
   try {
-    const { anthropic } = await import("@workspace/integrations-anthropic-ai");
     const requirements = (job?.requirementsParagraphs ?? []).join("\n- ");
     const prompt = `Score this candidate 0-100 for a ${job?.title ?? "general"} role.
 Requirements:
@@ -96,15 +95,22 @@ Candidate education: ${app.education ?? "n/a"}
 Candidate cover letter: ${app.coverLetter ?? "n/a"}
 
 Reply ONLY with JSON: {"score": <0-100 int>, "reasoning": "<one sentence>"}`;
-    const resp = await anthropic.messages.create({
-      model: "claude-3-5-haiku-latest",
-      max_tokens: 256,
-      messages: [{ role: "user", content: prompt }],
+    const resp = await completeText({
+      tier: "fast",
+      feature: "careers-ai",
+      prompt,
+      maxTokens: 256,
+      noThinking: true,
     });
-    const text =
-      resp.content[0]?.type === "text" ? resp.content[0].text : "";
+    const text = resp.text;
     const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return heuristicScore(app, job);
+    if (!match) {
+      logger.warn(
+        { aiProvider: resp.provider, aiDeployment: resp.model },
+        `careers-ai: reply from ${resp.model} had no JSON, using heuristic`,
+      );
+      return heuristicScore(app, job);
+    }
     const parsed = JSON.parse(match[0]) as { score?: number; reasoning?: string };
     const score = Math.max(0, Math.min(100, Math.round(parsed.score ?? 50)));
     return {
@@ -112,7 +118,7 @@ Reply ONLY with JSON: {"score": <0-100 int>, "reasoning": "<one sentence>"}`;
       reasoning: parsed.reasoning ?? "AI scoring complete.",
     };
   } catch (err) {
-    logger.warn({ err }, "careers-ai: scoring failed, using heuristic");
+    logAiCallFailure(err, "careers-ai scoring", "using heuristic score");
     return heuristicScore(app, job);
   }
 }

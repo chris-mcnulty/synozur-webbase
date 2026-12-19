@@ -8,7 +8,7 @@
 - [SendGrid 401 billing](sendgrid-401-billing.md) — "not authorized to send mail" 401 = suspended account (billing), not a key scope issue; reconnect connector after billing fix.
 - [Email style standards](email-style-standards.md) — Avenir Next LT Pro font + SA_EmailHeader_short.jpg banner; apply to all transactional emails.
 - [Sister app repos](sister-app-repos.md) — Constellation=synozur-scdp, Orion=synozur-maturitymodeler; full read access for design/code reference.
-- [Bot prerender routing](bot-prerender-routing.md) — api-server-owned paths bot-render in dev+prod; synozur-owned (`/`,/faq,/events) only via server.mjs in prod — verify those via /api/seo/page.
+- [Bot prerender routing](bot-prerender-routing.md) — live edge behavior has changed; test both built servers, not just Vite or renderer endpoints.
 - [Briefing inbound acceptance](briefing-inbound-acceptance.md) — approved-sender = trust boundary; accept auto-generated/redirected briefings, block only OOF/system mail + our own delivery email (loop guard).
 - [gpt-audio TTS drift](gpt-audio-tts-drift.md) — gpt-audio chat-completions "responds" to scripts (Understood./paraphrase/offers help); fix = frame system msg as a pure TTS engine; /v1/audio/speech not proxied.
 - [Briefing podcast TTS engine](briefing-podcast-tts-engine.md) — Azure Neural TTS is primary (AZURE_SPEECH_*), gpt-audio is fallback; Azure/OpenAI voice names are NOT interchangeable; Synozur pronounced via SSML phoneme.
@@ -30,3 +30,8 @@
 - [Crawler request semantics](crawler-test-request-semantics.md) — a synthetic crawler User-Agent on fetch still carries browser-like headers; test raw HTTP separately.
 - [Private customer content](private-customer-content.md) — confidential SPE-only pages, explicit organization previews, scoped shared identities, and uploaded-script isolation.
 - [Orion reporting semantics](orion-reporting-semantics.md) — annual Core/All sessions are primary; Orion visits count as marketing sessions, never activity or unique people.
+- [SPE image caching](spe-image-caching.md) — reduce public-image reads without new storage; private customer assets stay outside the cache.
+- [Landing block release order](landing-block-release-order.md) — new CMS block types, block settings and images must be code-published before content import; scroll-capture via Playwright.
+- [Media picker names & cache bypass](media-picker-names.md) — title=alt_text, tags column; real Media Library is /library/assets; cache limits must bypass, never 500.
+- [AI provider rule (Foundry)](foundry-vision-config.md) — all AI goes through the shared Foundry layer; Replit Anthropic only as disclosed interim; GPT options never silently substituted.
+- [Browser upload testing](browser-upload-testing.md) — generated fixtures may need upload-allowlist authorization; API success does not verify confirmation/cancel UI.

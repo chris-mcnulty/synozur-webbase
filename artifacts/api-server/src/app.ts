@@ -1,3 +1,5 @@
+import { enquiryRouter } from "./routes/enquiries";
+import { buyerRoute } from "../../../lib/public-pages/index.mjs";
 import express, { type Express } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
@@ -47,6 +49,7 @@ app.use(
 // the violation stream is empty for two consecutive days. Must come before
 // any handler that writes a response so the headers are set on every reply.
 app.use(securityHeadersMiddleware());
+app.use("/api/enquiries", enquiryRouter());
 
 app.use(cors({ credentials: true, origin: true }));
 app.use(cookieParser());
@@ -117,6 +120,10 @@ app.use(careersRedirectMiddleware());
 // Twitter/X, Facebook, Discord, etc.) and returns a minimal HTML document with
 // page-specific OG + Twitter Card tags looked up from the DB. Real browsers and
 // search crawlers pass straight through unchanged.
+app.use((req,res,next) => {
+  if (buyerRoute(req.path)) res.vary("User-Agent");
+  next();
+});
 app.use(socialBotRendererMiddleware());
 
 // Agent / search-bot prerenderer — secondary net for dev and any direct
@@ -126,7 +133,9 @@ app.use(socialBotRendererMiddleware());
 // shell.  This middleware detects "ai" and "search" bot categories (and generic
 // non-JS HTTP fetchers on DB-backed artifact paths) and serves the
 // content-rich document produced by buildAgentPageHtml instead.
-app.use(agentBotRendererMiddleware());
+// The SPA fallback includes the same public summary for every client on these paths.
+const agents = agentBotRendererMiddleware();
+app.use((req,res,next) => buyerRoute(req.path) ? next() : agents(req,res,next));
 
 // Traffic crawler logging — records pageviews for identified bot UAs hitting
 // HTML routes (humans are tracked separately via the client beacon). Runs

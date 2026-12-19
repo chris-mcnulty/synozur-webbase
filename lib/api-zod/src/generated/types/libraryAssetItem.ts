@@ -7,7 +7,12 @@
  */
 import type { LibraryAssetItemSource } from "./libraryAssetItemSource";
 
+/**
+ * Unified library asset. File replacement retains identity and updates replacedAt.
+ */
 export interface LibraryAssetItem {
+  /** @nullable */
+  replacedAt?: Date | null;
   source: LibraryAssetItemSource;
   id: string;
   storageKey: string;
@@ -18,6 +23,8 @@ export interface LibraryAssetItem {
   height?: number | null;
   altText?: string | null;
   originalName?: string | null;
+  /** Editor labels (media rows only; legacy assets have none). */
+  tags?: string[];
   categoryId?: string | null;
   categorySlug?: string | null;
   categoryLabel?: string | null;

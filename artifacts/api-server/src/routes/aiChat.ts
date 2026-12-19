@@ -9,17 +9,20 @@ import {
   aiChatTokenUsageTable,
   type Conversation,
 } from "@workspace/db";
-import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { buildSystemPrompt } from "../lib/ai/grounding.js";
 import {
   applyHistoryCacheMarkers,
   buildCachedSystemBlocks,
-  emptyCacheUsage,
   cacheHitRate,
-  mergeMessageDeltaUsage,
-  mergeMessageStartUsage,
-  type CacheUsage,
 } from "../lib/ai/promptCache.js";
+import {
+  CHAT_MODEL_OPTIONS,
+  ModelUnavailableError,
+  describeChatTarget,
+  logAiCallFailure,
+  resolveChatModel,
+  streamChat,
+} from "../lib/ai/foundry";
 import { audit } from "../lib/audit";
 import { verifyTurnstile, isTurnstileActive } from "../lib/turnstile";
 import {
@@ -36,16 +39,20 @@ import {
 
 const router: IRouter = Router();
 
-const ALLOWED_MODELS = [
-  "claude-sonnet-4-6",
-  "claude-opus-4-7",
-  "claude-haiku-4-5",
-] as const;
-type AllowedModel = (typeof ALLOWED_MODELS)[number];
+// Model options live in lib/ai/foundry.ts (Haiku 5.5, Sonnet 5, Opus 5.5,
+// GPT-6.2 Sol, GPT-6.2 Astra). Older model names (e.g. claude-sonnet-4-6)
+// are mapped to the matching current tier instead of being rejected.
+const DEFAULT_CHAT_OPTION = "standard" as const;
 
 const ChatRequestSchema = z.object({
   message: z.string().min(1).max(8000),
-  model: z.enum(ALLOWED_MODELS).optional().default("claude-sonnet-4-6"),
+  model: z
+    .string()
+    .max(100)
+    .optional()
+    .refine((m) => m === undefined || resolveChatModel(m) !== null, {
+      message: `Unknown model. Options: ${CHAT_MODEL_OPTIONS.map((o) => o.id).join(", ")}`,
+    }),
   scopeTags: z.array(z.string()).optional(),
   conciergeOnly: z.boolean().optional().default(false),
   conversationId: z.string().uuid().optional(),
@@ -274,8 +281,13 @@ router.post(
       res.status(400).json({ error: "Invalid request body", issues: parsed.error.issues });
       return;
     }
-    const { message: rawMessage, model, scopeTags, conciergeOnly, conversationId } = parsed.data;
+    const { message: rawMessage, scopeTags, conciergeOnly, conversationId } = parsed.data;
+    const option = resolveChatModel(parsed.data.model) ?? DEFAULT_CHAT_OPTION;
     const ipKey = clientIpKey(req);
+    if (!describeChatTarget(option)) {
+      res.status(503).json({ error: new ModelUnavailableError(option).message });
+      return;
+    }
 
     // Token budget — daily rollup vs site_settings caps. Block before any
     // upstream Anthropic call so the cost never lands.
@@ -393,30 +405,20 @@ router.post(
       res.write(`data: ${JSON.stringify({ conversationId: convId })}\n\n`);
 
       let fullResponse = "";
-      let usage: CacheUsage = emptyCacheUsage();
-
-      const streamParams: Parameters<typeof anthropic.messages.stream>[0] = {
-        model: model as AllowedModel,
-        max_tokens: 8192,
+      const result = await streamChat({
+        option,
+        maxTokens: 8192,
         messages: chatMessages,
         ...(systemBlocks ? { system: systemBlocks } : {}),
-      };
-
-      const stream = anthropic.messages.stream(streamParams);
-
-      for await (const event of stream) {
-        if (event.type === "message_start") {
-          usage = mergeMessageStartUsage(usage, event.message.usage);
-        } else if (event.type === "message_delta") {
-          usage = mergeMessageDeltaUsage(usage, event.usage);
-        } else if (
-          event.type === "content_block_delta" &&
-          event.delta.type === "text_delta"
-        ) {
-          fullResponse += event.delta.text;
-          res.write(`data: ${JSON.stringify({ content: event.delta.text })}\n\n`);
-        }
-      }
+        onText: (text) => {
+          fullResponse += text;
+          res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
+        },
+      });
+      const usage = result.usage;
+      // Token-usage rows record the deployment (or Replit model id) that
+      // actually answered, so Site Health prices the right model.
+      const model = result.model;
 
       // Persist the assistant turn with token accounting.
       await db.insert(messages).values({
@@ -445,8 +447,11 @@ router.post(
       req.log.info(
         {
           event: "ai-chat.usage",
+          feature: "ai-chat",
           conversationId: convId,
           model,
+          aiProvider: result.provider,
+          aiDeployment: model,
           utcDay,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
@@ -493,6 +498,7 @@ router.post(
       res.write(`data: ${JSON.stringify({ done: true, conversationId: convId, usage })}\n\n`);
       res.end();
     } catch (err) {
+      logAiCallFailure(err, "ai-chat", undefined, req.log);
       req.log.error({ err }, "AI chat request failed");
       if (!res.headersSent) {
         res.status(500).json({ error: "AI chat request failed" });

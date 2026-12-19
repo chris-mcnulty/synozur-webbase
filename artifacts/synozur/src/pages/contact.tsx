@@ -126,6 +126,7 @@ export default function Contact() {
             Tell us about the work you are doing. We read every message and reply
             personally — usually within two business days.
           </p>
+          <a className="inline-block mt-6 text-white underline underline-offset-4" href="/book">Book a conversation</a>
         </div>
       </section>
 

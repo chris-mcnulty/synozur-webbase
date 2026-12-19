@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { logger } from "./logger";
+import { completeText, logAiCallFailure } from "./ai/foundry";
 import {
   isAzureTtsConfigured,
   azureSynthesizeChunk,
@@ -38,7 +39,8 @@ const TTS_CHUNK_LIMIT = 3500;
 // ~150 spoken words/min ≈ ~900 chars/min → rough duration estimate.
 const CHARS_PER_SECOND = 15;
 
-const SCRIPT_MODEL = "claude-sonnet-4-6";
+// Script writing uses the standard Claude tier (Claude Sonnet 5 on Microsoft
+// Foundry; see lib/ai/foundry.ts). Voices are unaffected.
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -501,35 +503,27 @@ export async function briefingHtmlToScript(
   const stripped = stripBriefingHtml(html);
   if (!stripped) return "";
   try {
-    const { anthropic } = await import("@workspace/integrations-anthropic-ai");
     const userPrompt =
       config.format === "dialogue"
         ? `Here is today's briefing. Turn it into a HOST / CO-HOST podcast dialogue:\n\n${stripped}`
         : `Here is the complete briefing document for today, in a single message. Produce ONE finished spoken-word script following every instruction in the system prompt. This is not a conversation — respond once with the full script. Requirements: second person throughout, 2,000–2,100 words (never below 1,900), single narrator, all 9 sections present and at or above their word floors, no banned language, never begin any line with "Understood." Pass all 7 self-checks before outputting.\n\n${stripped}`;
 
-    const response = await anthropic.messages.create(
-      {
-        model: SCRIPT_MODEL,
-        max_tokens: 8192,
-        system: buildSystemPrompt(config),
-        messages: [{ role: "user", content: userPrompt }],
-      },
-      { timeout: 2 * 60 * 1000 }, // 2-minute timeout; catch block falls back to stripped text
-    );
-    const out = response.content
-      .map((b) => (b.type === "text" ? b.text : ""))
-      .join("\n")
-      .trim();
+    const response = await completeText({
+      tier: "standard",
+      feature: "briefing-podcast-script",
+      system: buildSystemPrompt(config),
+      prompt: userPrompt,
+      maxTokens: 8192,
+      timeoutMs: 2 * 60 * 1000, // 2-minute timeout; catch block falls back to stripped text
+    });
+    const out = response.text;
     // Single-narrator scripts get the acknowledgment-word strip; dialogue
     // format keeps its [HOST]/[CO-HOST] labels intact for the turn parser.
     if (out) return config.format === "dialogue" ? out : cleanScript(out);
     logger.warn("Briefing script rewrite returned empty; using stripped text");
     return stripped;
   } catch (err) {
-    logger.warn(
-      { err },
-      "Briefing script rewrite failed; falling back to stripped text",
-    );
+    logAiCallFailure(err, "briefing-podcast-script", "falling back to stripped text");
     return stripped;
   }
 }

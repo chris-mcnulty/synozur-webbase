@@ -1,7 +1,7 @@
 /**
  * #119 — Backfill collateral hero images (and the sibling library artifacts
  * that feed collateral: videos, white papers, workshops) into the unified
- * `assets` table so the new AssetLibraryModal picker can find them.
+ * `assets` table so the legacy assets API can find them.
  *
  * Today these editors pick a hero from `cms_media` and we store the rendered
  * URL (e.g. `/api/storage/objects/uploads/<id>`) into the item's `hero_image`

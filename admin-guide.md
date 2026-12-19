@@ -6,6 +6,54 @@
 
 ---
 
+## Landing-page block visibility
+
+In a landing-page editor, choose **Hide** on a section (also available in
+**Outline & reorder**), then **Save**. The section stays editable in its original
+position with a **Hidden** label, but is excluded from the public page, public
+API response, crawler content and structured data. Choose **Show** and save to
+restore it. This differs from collapsing a section, which only folds its editor
+fields. Export/import preserves visibility; existing blocks remain visible.
+
+## Replacing an Asset Library file
+
+Open **Library → Assets**, open an asset's preview, and choose **Replace file**.
+The same action is available in the file-picker preview opened while selecting
+a document or image for a page. It appears below the URL and above **Close** /
+**Use this file**. Save any title or tag edits first. After replacement, the
+preview closes and the picker refreshes; select the same asset to use it.
+Select a file (up to 50 MB), review the existing and replacement filenames, then
+confirm **Replace file everywhere**. This is available to administrators and
+editors for application-served assets, including older PDF assets.
+
+The asset's ID, download URL, title, tags, category and page references are
+preserved. The original filename, size, content type and image dimensions are
+updated. PDFs require another PDF; other supported files require the same file
+type. Unsupported or external asset URLs cannot be replaced in place.
+
+Replacements upload to a unique SharePoint Embedded file first. The asset only
+switches to the new file after a successful upload; failures leave the existing
+file intact. Concurrent replacements report a conflict rather than silently
+overwriting one another. There is no editor undo/version-history action.
+Application download responses require cache revalidation, and image-cache
+entries use the current file identity. Already-downloaded files and older copies
+cached by browsers or third-party services cannot be recalled.
+
+## Finding older images in a picker
+
+Image and document pickers include both older Assets and newer Media entries.
+Search matches the saved title, original filename and available media tags.
+**All categories** removes the category filter; a field's preferred category is
+shown explicitly when preselected. Use **Load more files** to browse additional
+results instead of silently stopping at a fixed number.
+
+Selecting an older asset creates or reuses its media UUID for page fields that
+require one. No file is uploaded or moved: the title, category, public URL and
+SharePoint reference are retained. The combined library shows a shared file once.
+Replacement updates both records together. To delete such a shared file, first
+remove the older entry using the library's **Legacy** source filter, then delete
+the media entry; deletion is blocked until the older reference is removed.
+
 ## Board of Advisors: preview, management and release
 
 Go to **Admin → People → Board**. Only signed-in users with an explicit

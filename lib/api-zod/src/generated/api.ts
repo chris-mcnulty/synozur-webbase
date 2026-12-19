@@ -7,6 +7,80 @@
  */
 import * as zod from "zod";
 
+export const getRuntimeMetricsQueryDaysDefault = 30;
+export const getRuntimeMetricsQueryDaysMax = 60;
+
+export const GetRuntimeMetricsQueryParams = zod.object({
+  days: zod.coerce
+    .number()
+    .min(1)
+    .max(getRuntimeMetricsQueryDaysMax)
+    .default(getRuntimeMetricsQueryDaysDefault),
+});
+
+export const GetRuntimeMetricsResponse = zod.object({
+  days: zod.number(),
+  rows: zod.array(
+    zod.object({
+      day: zod.string(),
+      samples: zod.number(),
+      instances: zod.number(),
+      rssP95: zod.number(),
+      rssMax: zod.number(),
+      heapMax: zod.number(),
+      cacheMax: zod.number(),
+      containerMax: zod.number().nullable(),
+      limitMin: zod.number().nullable(),
+      utilizationMax: zod.number().nullable(),
+      hits: zod.number(),
+      misses: zod.number(),
+      evictions: zod.number(),
+      failures: zod.number(),
+      coalesced: zod.number(),
+      rejected: zod.number(),
+    }),
+  ),
+  status: zod
+    .object({
+      level: zod.enum(["ok", "unknown", "warning", "critical"]),
+      evaluatedAt: zod.coerce.date(),
+      latestSampleAt: zod.coerce.date().nullable(),
+      latestSampleAgeMinutes: zod.number().nullable(),
+      currentProcesses: zod.number(),
+      processesSeen: zod.number(),
+      thresholds: zod.object({
+        warnPercent: zod.number(),
+        criticalPercent: zod.number(),
+        consecutiveSamples: zod.number(),
+        intervalMinutes: zod.number(),
+        continuityMinutes: zod.number(),
+        staleAfterMinutes: zod.number(),
+        stoppedAfterMinutes: zod.number(),
+        lookbackHours: zod.number(),
+      }),
+      alerts: zod.array(
+        zod.object({
+          kind: zod.enum([
+            "no_samples",
+            "stale_samples",
+            "sampler_failing",
+            "sustained_pressure",
+            "limit_unknown",
+            "sampling_gap",
+            "restart",
+          ]),
+          severity: zod.enum(["info", "warning", "critical"]),
+          instance: zod.string().nullable(),
+          since: zod.coerce.date().nullable(),
+          message: zod.string(),
+        }),
+      ),
+    })
+    .describe(
+      "Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.",
+    ),
+});
+
 /**
  * @summary Read an app-wide Orion aggregate snapshot without importing traffic.
  */
@@ -2104,7 +2178,10 @@ export const ListCmsMediaQueryParams = zod.object({
     .min(1)
     .max(listCmsMediaQueryPageSizeMax)
     .default(listCmsMediaQueryPageSizeDefault),
-  search: zod.coerce.string().optional(),
+  search: zod.coerce
+    .string()
+    .optional()
+    .describe("Matches title (alt text), original file name or tag."),
   categoryId: zod.coerce.string().uuid().optional(),
   uncategorized: zod.coerce
     .boolean()
@@ -2129,6 +2206,10 @@ export const ListCmsMediaResponse = zod.object({
           'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
         ),
       originalName: zod.string().nullish(),
+      tags: zod
+        .array(zod.string())
+        .optional()
+        .describe("Editor labels used to find the item in the media picker."),
       categoryId: zod.string().uuid().nullish(),
       uploadedBy: zod.string().uuid().nullish(),
       createdAt: zod.coerce.date(),
@@ -2142,6 +2223,10 @@ export const ListCmsMediaResponse = zod.object({
 /**
  * @summary Register an uploaded media object (after presigned upload)
  */
+
+export const registerCmsMediaBodyTagsItemMax = 60;
+
+export const registerCmsMediaBodyTagsMax = 30;
 
 export const RegisterCmsMediaBody = zod.object({
   storageKey: zod.string().min(1),
@@ -2157,6 +2242,13 @@ export const RegisterCmsMediaBody = zod.object({
       "Required. Describe the image so screen readers and accessibility audits have meaningful content. Pre-fill from the file name at upload time and prompt the editor to improve before publish.",
     ),
   originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string().min(1).max(registerCmsMediaBodyTagsItemMax))
+    .max(registerCmsMediaBodyTagsMax)
+    .optional()
+    .describe(
+      "Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.",
+    ),
   categoryId: zod.string().uuid().nullish(),
 });
 
@@ -2178,13 +2270,148 @@ export const BulkSetMediaCategoryResponse = zod.object({
 });
 
 /**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+export const GetMediaAiSuggestStatusResponse = zod.object({
+  configured: zod.boolean(),
+  provider: zod.string(),
+  message: zod.string().nullish(),
+});
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+export const ListMediaAiSuggestCandidatesResponse = zod.object({
+  ids: zod.array(zod.string()),
+  total: zod.number(),
+});
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const bulkSuggestMediaTitlesBodyIdsMax = 25;
+
+export const BulkSuggestMediaTitlesBody = zod.object({
+  ids: zod
+    .array(zod.string().uuid())
+    .min(1)
+    .max(bulkSuggestMediaTitlesBodyIdsMax),
+});
+
+export const BulkSuggestMediaTitlesResponse = zod.object({
+  updated: zod.number(),
+  skipped: zod.number(),
+  failed: zod.number(),
+  results: zod.array(
+    zod.object({
+      id: zod.string(),
+      outcome: zod.enum(["updated", "skipped", "failed"]),
+      reason: zod.string().optional(),
+      title: zod.string().optional(),
+      tags: zod.array(zod.string()).optional(),
+    }),
+  ),
+});
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const SuggestCmsMediaTitleParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const SuggestCmsMediaTitleResponse = zod.object({
+  title: zod.string(),
+  tags: zod.array(zod.string()),
+});
+
+/**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+
+export const SelectLegacyLibraryAssetParams = zod.object({
+  id: zod.coerce.number().min(1),
+});
+
+export const SelectLegacyLibraryAssetResponse = zod.object({
+  id: zod.string().uuid(),
+  storageKey: zod.string(),
+  publicUrl: zod.string(),
+  mime: zod.string().nullish(),
+  width: zod.number().nullish(),
+  height: zod.number().nullish(),
+  byteSize: zod.number().nullish(),
+  altText: zod
+    .string()
+    .min(1)
+    .describe(
+      'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
+    ),
+  originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string())
+    .optional()
+    .describe("Editor labels used to find the item in the media picker."),
+  categoryId: zod.string().uuid().nullish(),
+  uploadedBy: zod.string().uuid().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List stored content references before replacing a shared file
+ */
+export const GetLibraryAssetUsageParams = zod.object({
+  source: zod.enum(["media", "asset"]),
+  id: zod.coerce.string(),
+});
+
+export const GetLibraryAssetUsageResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      kind: zod.string(),
+      id: zod.string(),
+      title: zod.string(),
+      path: zod.string().nullable(),
+      status: zod.string().nullable(),
+      fields: zod.array(zod.string()),
+    }),
+  ),
+  total: zod.number(),
+  warnings: zod.array(zod.string()),
+});
+
+/**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const ReplaceLibraryAssetFileParams = zod.object({
+  source: zod.enum(["media", "asset"]),
+  id: zod.coerce.string(),
+});
+
+export const ReplaceLibraryAssetFileHeader = zod.object({
+  "X-File-Name": zod.string().describe("URI-encoded original filename"),
+  "X-File-Type": zod.string(),
+});
+
+/**
  * @summary Update editable metadata for a media item
  */
 export const UpdateCmsMediaParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
 
+export const updateCmsMediaBodyTagsItemMax = 60;
+
+export const updateCmsMediaBodyTagsMax = 30;
+
 export const UpdateCmsMediaBody = zod.object({
+  tags: zod
+    .array(zod.string().min(1).max(updateCmsMediaBodyTagsItemMax))
+    .max(updateCmsMediaBodyTagsMax)
+    .optional()
+    .describe(
+      "Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.",
+    ),
   altText: zod
     .string()
     .min(1)
@@ -2214,6 +2441,10 @@ export const UpdateCmsMediaResponse = zod.object({
       'Required. Backfilled to a deterministic placeholder (`Image: <name>`) for legacy rows; the admin asset library surfaces a \"needs review\" badge for placeholder values.',
     ),
   originalName: zod.string().nullish(),
+  tags: zod
+    .array(zod.string())
+    .optional()
+    .describe("Editor labels used to find the item in the media picker."),
   categoryId: zod.string().uuid().nullish(),
   uploadedBy: zod.string().uuid().nullish(),
   createdAt: zod.coerce.date(),
@@ -5312,9 +5543,19 @@ export const DeleteAssetCategoryParams = zod.object({
 /**
  * @summary Unified list of asset library items (merges legacy assets and media)
  */
+
+export const listLibraryAssetsQueryPageSizeMax = 100;
+
 export const listLibraryAssetsQuerySourceDefault = `all`;
 
 export const ListLibraryAssetsQueryParams = zod.object({
+  page: zod.coerce.number().min(1).optional(),
+  pageSize: zod.coerce
+    .number()
+    .min(1)
+    .max(listLibraryAssetsQueryPageSizeMax)
+    .optional(),
+  kind: zod.enum(["image", "document", "video"]).optional(),
   search: zod.coerce.string().optional(),
   categoryId: zod.coerce.string().uuid().optional(),
   source: zod
@@ -5328,22 +5569,33 @@ export const ListLibraryAssetsQueryParams = zod.object({
 
 export const ListLibraryAssetsResponse = zod.object({
   items: zod.array(
-    zod.object({
-      source: zod.enum(["asset", "media"]),
-      id: zod.string(),
-      storageKey: zod.string(),
-      publicUrl: zod.string().nullish(),
-      mime: zod.string().nullish(),
-      byteSize: zod.number().nullish(),
-      width: zod.number().nullish(),
-      height: zod.number().nullish(),
-      altText: zod.string().nullish(),
-      originalName: zod.string().nullish(),
-      categoryId: zod.string().uuid().nullish(),
-      categorySlug: zod.string().nullish(),
-      categoryLabel: zod.string().nullish(),
-      uploadedAt: zod.coerce.date(),
-    }),
+    zod
+      .object({
+        replacedAt: zod.coerce.date().nullish(),
+        source: zod.enum(["asset", "media"]),
+        id: zod.string(),
+        storageKey: zod.string(),
+        publicUrl: zod.string().nullish(),
+        mime: zod.string().nullish(),
+        byteSize: zod.number().nullish(),
+        width: zod.number().nullish(),
+        height: zod.number().nullish(),
+        altText: zod.string().nullish(),
+        originalName: zod.string().nullish(),
+        tags: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "Editor labels (media rows only; legacy assets have none).",
+          ),
+        categoryId: zod.string().uuid().nullish(),
+        categorySlug: zod.string().nullish(),
+        categoryLabel: zod.string().nullish(),
+        uploadedAt: zod.coerce.date(),
+      })
+      .describe(
+        "Unified library asset. File replacement retains identity and updates replacedAt.",
+      ),
   ),
   total: zod.number(),
 });
@@ -6228,6 +6480,53 @@ export const RetryFailedAdminFormSubmissionsResponse = zod.object({
   retried: zod.number(),
   succeeded: zod.number(),
   failed: zod.number(),
+});
+
+/**
+ * Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.
+ * @summary Prepare an enquiry for human review
+ */
+export const CreateEnquiryDraftHeader = zod.object({
+  "Idempotency-Key": zod.string().uuid(),
+  "User-Permission": zod.enum(["granted"]),
+});
+
+export const createEnquiryDraftBodyNameMin = 2;
+export const createEnquiryDraftBodyNameMax = 200;
+
+export const createEnquiryDraftBodyCompanyMin = 2;
+export const createEnquiryDraftBodyCompanyMax = 200;
+
+export const createEnquiryDraftBodyEmailMin = 3;
+export const createEnquiryDraftBodyEmailMax = 320;
+
+export const createEnquiryDraftBodyMessageMin = 10;
+export const createEnquiryDraftBodyMessageMax = 4970;
+
+export const CreateEnquiryDraftBody = zod.object({
+  name: zod
+    .string()
+    .min(createEnquiryDraftBodyNameMin)
+    .max(createEnquiryDraftBodyNameMax),
+  company: zod
+    .string()
+    .min(createEnquiryDraftBodyCompanyMin)
+    .max(createEnquiryDraftBodyCompanyMax),
+  email: zod
+    .string()
+    .email()
+    .min(createEnquiryDraftBodyEmailMin)
+    .max(createEnquiryDraftBodyEmailMax),
+  message: zod
+    .string()
+    .min(createEnquiryDraftBodyMessageMin)
+    .max(createEnquiryDraftBodyMessageMax),
+  inquiryType: zod.enum([
+    "general",
+    "consulting",
+    "partnership",
+    "software-support",
+  ]),
 });
 
 /**

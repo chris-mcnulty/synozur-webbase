@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { eq, and, ilike, desc, type SQL } from "drizzle-orm";
-import { db, assetsTable, assetCategoriesTable } from "@workspace/db";
+import { db, assetsTable, assetCategoriesTable, mediaTable } from "@workspace/db";
 import {
   ListAssetsResponseItem,
   ListAssetsResponse,
@@ -149,11 +149,19 @@ router.patch("/assets/:id", requireAdmin, async (req, res): Promise<void> => {
     res.json(ListAssetsResponseItem.parse(existing));
     return;
   }
-  const [row] = await db
-    .update(assetsTable)
-    .set(updates)
-    .where(eq(assetsTable.id, id))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(assetsTable).set(updates)
+      .where(eq(assetsTable.id, id)).returning();
+    if (updated) {
+      const linked: Partial<typeof mediaTable.$inferInsert> = {};
+      // Media titles cannot be empty. Keep the same filename fallback as selection.
+      if (updates.altText !== undefined)
+        linked.altText = updated.altText?.trim() || updated.originalName || updated.filename;
+      if (updates.categoryId !== undefined) linked.categoryId = updates.categoryId;
+      await tx.update(mediaTable).set(linked).where(eq(mediaTable.storageKey, updated.storageKey));
+    }
+    return updated;
+  });
   if (!row) {
     res.status(404).json({ error: "Not found" });
     return;

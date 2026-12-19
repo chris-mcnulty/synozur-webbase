@@ -1,13 +1,16 @@
+import { hero, answers } from "../../../../lib/public-pages/index.mjs";
+import { useEffect, useRef } from "react";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight, CheckCircle2, ChevronRight,
   BarChart3, ShieldAlert, Target, XCircle,
-  Briefcase, Network, Lightbulb, Activity, ArrowUpRight,
+  Briefcase, Network, Lightbulb, Activity, ArrowUpRight, Users,
 } from "lucide-react";
 import { Meta } from "@/lib/meta";
 import { api } from "@/lib/api";
+import { landingPagesApi } from "@/lib/api-landing-pages";
 import { FromTheFeedCarousel } from "@/pages/home";
 import { LogoRotator } from "@/components/logo-rotator";
 import { clientLogos } from "@/data/logos";
@@ -18,6 +21,7 @@ const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 const BUNDLED_HERO_VIDEO_WEBM = `${BASE_PATH}/videos/hero-bg.webm`;
 const BUNDLED_HERO_VIDEO_MP4 = `${BASE_PATH}/videos/hero-bg.mp4`;
 const BUNDLED_HERO_POSTER = `${BASE_PATH}/images/hero-bg.png`;
+const HERO_VIDEO_PLAYBACK_RATE = 0.5;
 
 // Backend returns storage paths like "/api/storage/objects/..."; those need
 // the artifact base path prepended. Bundled/relative assets pass through.
@@ -72,12 +76,26 @@ export default function HomeB() {
   });
   const hc = settings?.homeContent ?? null;
 
+  const { data: tribalPage, isError: tribalUnavailable } = useQuery({
+    queryKey: ["home-tribal-landing-page", "tribal-first-nations"],
+    queryFn: () => landingPagesApi.getPublic("tribal-first-nations"),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const showTribal =
+    !tribalUnavailable &&
+    !!tribalPage &&
+    tribalPage.slug === "tribal-first-nations" &&
+    tribalPage.status === "published" &&
+    tribalPage.active === true;
+
   // ----- Hero background -------------------------------------------------
   // Honors the admin-configured hero background type. When the type is unset
   // (null / "inherit"), the page preserves its original look: the bundled
   // cosmic background video. `prefers-reduced-motion` swaps the video for a
   // static image regardless.
   const reducedMotion = useReducedMotion();
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const heroImageSrc = resolveMediaUrl(
     settings?.homeBHeroImageUrl,
     BUNDLED_HERO_POSTER,
@@ -88,6 +106,25 @@ export default function HomeB() {
   const showImageHero =
     settings?.homeBHeroBackgroundType === "image" || reducedMotion;
 
+  useEffect(() => {
+    if (showImageHero) return;
+    const video = heroVideoRef.current;
+    if (!video) return;
+
+    const applyPlaybackRate = () => {
+      video.defaultPlaybackRate = HERO_VIDEO_PLAYBACK_RATE;
+      video.playbackRate = HERO_VIDEO_PLAYBACK_RATE;
+    };
+
+    applyPlaybackRate();
+    video.addEventListener("loadedmetadata", applyPlaybackRate);
+    video.addEventListener("play", applyPlaybackRate);
+    return () => {
+      video.removeEventListener("loadedmetadata", applyPlaybackRate);
+      video.removeEventListener("play", applyPlaybackRate);
+    };
+  }, [showImageHero, customVideoSrc]);
+
   // ----- Experiment overrides -------------------------------------------
   // Mirrors the instrumentation on the legacy home (variant A): each call
   // falls back to the admin setting (then B's built-in copy) when no running
@@ -96,7 +133,7 @@ export default function HomeB() {
   // = ["/"]).
   const heroHeadlineText = useOverride<string>(
     "home.hero.headline.text",
-    hc?.heroHeadline ?? "Become AI-first — before disruption decides for you.",
+    hc?.heroHeadline ?? hero.headline,
   );
   const heroHeadlineAccent = useOverride<string>(
     "home.hero.headline.accentWord",
@@ -105,7 +142,7 @@ export default function HomeB() {
   const heroSubheadline = useOverride<string>(
     "home.hero.subheadline.text",
     hc?.heroSubheadline ??
-      "Synozur is the AI-native advisory firm for founder-led and PE-backed CEOs and Boards. We redesign your operating model for an AI-first world — then prove the business impact with measurable outcomes, not promises.",
+      hero.summary,
   );
   const heroPrimaryCtaVisible = useOverride<boolean>(
     "home.hero.cta.visible",
@@ -168,6 +205,7 @@ export default function HomeB() {
             />
           ) : (
             <video
+              ref={heroVideoRef}
               key={customVideoSrc ?? "bundled-hero-video"}
               autoPlay
               muted
@@ -201,7 +239,7 @@ export default function HomeB() {
               <img
                 src={`${BASE_PATH}/images/sa-logo-horizontal-white.png`}
                 alt="The Synozur Alliance"
-                className="h-24 md:h-32 w-auto max-w-full mb-10"
+                className="h-auto w-auto max-h-24 md:max-h-32 max-w-full mb-10"
                 style={{ mixBlendMode: "screen" }}
               />
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.06] mb-8 text-white">
@@ -392,6 +430,10 @@ export default function HomeB() {
               </Link>
             </div>
           </motion.div>
+          <div className="mx-auto mt-10 max-w-3xl text-center leading-relaxed">
+            <p>{answers[0].text}</p>
+            <p className="mt-4"><a className="underline underline-offset-4" href="/sprint#engagement">What is the AI &amp; North Star Sprint?</a> · <a href="/sprint#deliverables" className="underline underline-offset-4">What you’ll take away</a> · <a className="underline underline-offset-4" href="/contact">Contact us</a></p>
+          </div>
         </div>
       </section>
 
@@ -484,6 +526,28 @@ export default function HomeB() {
                     <span className="text-lg md:text-xl font-medium">{item.text}</span>
                   </div>
                 ))}
+                {showTribal && (
+                  <Link
+                    to="/tribal-first-nations"
+                    data-testid="home-tribal-link"
+                    className="group flex items-center justify-between gap-4 p-5 bg-card border border-primary/30 hover:border-primary/60 rounded-xl transition-colors"
+                  >
+                    <div className="flex items-center gap-5">
+                      <div className="h-11 w-11 rounded-full bg-background border border-primary/30 flex items-center justify-center shrink-0 text-primary">
+                        <Users className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <span className="block text-lg md:text-xl font-medium">
+                          U.S. Tribal Nations &amp; Canadian First Nations
+                        </span>
+                        <span className="block text-sm text-muted-foreground mt-0.5">
+                          Explore the Champion System
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-5 w-5 text-primary shrink-0 transition-transform group-hover:translate-x-1" />
+                  </Link>
+                )}
               </div>
               <div className="mt-8">
                 <Link

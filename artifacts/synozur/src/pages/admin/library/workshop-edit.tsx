@@ -31,6 +31,7 @@ import {
 } from "@/lib/api-workshops";
 import { api, type BookingDto } from "@/lib/api";
 import { workshopNoMetaDesc } from "./meta-desc-guard";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -982,6 +983,7 @@ export default function WorkshopEdit({ id }: Props) {
         </div>{/* end left column */}
 
         <aside className="space-y-4">
+          <TopicCollectionsCard kind="workshop" refId={id} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-medium">Active</Label>

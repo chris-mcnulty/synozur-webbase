@@ -44,6 +44,8 @@ import type {
   BookingRecordInput,
   BulkSetMediaCategoryBody,
   BulkSetMediaCategoryResponse,
+  BulkSuggestMediaBody,
+  BulkSuggestMediaResponse,
   Capability,
   CapabilityItemsResponse,
   Category,
@@ -87,6 +89,8 @@ import type {
   DownloadPortalDocumentParams,
   DownloadPortalDocumentVersionParams,
   DownloadPrivateCustomerAttachmentParams,
+  EnquiryDraft,
+  EnquiryInput,
   EntraUserConflict,
   EntraUserInput,
   ErrorEnvelope,
@@ -111,11 +115,13 @@ import type {
   GetPrivateCustomerNarration200,
   GetPrivateCustomerNarrationParams,
   GetPrivateCustomerPageParams,
+  GetRuntimeMetricsParams,
   GetSharedOrganizationSession200,
   HealthStatus,
   IngestTrafficBatch202,
   IngestTrafficBatchBody,
   LibraryAssetListResponse,
+  LibraryAssetUsage,
   ListAdminExperimentsResponse,
   ListAdminFormSubmissionsParams,
   ListAdminPrivateCustomerPages200,
@@ -143,6 +149,9 @@ import type {
   ListSolutionsParams,
   LoginGalaxy200,
   LoginGalaxyBody,
+  MediaAiSuggestCandidates,
+  MediaAiSuggestStatus,
+  MediaAiSuggestion,
   MediaItem,
   MediaListResponse,
   Methodology,
@@ -197,6 +206,7 @@ import type {
   RetryFailedAdminFormSubmissionsParams,
   RetryFailedSubmissionsResult,
   RotateSharedOrganizationAccount200,
+  RuntimeMetrics,
   ScheduleCmsPostBody,
   Service,
   ServiceDetail,
@@ -250,6 +260,96 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+export const getGetRuntimeMetricsUrl = (params?: GetRuntimeMetricsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/cms/runtime-metrics?${stringifiedParams}`
+    : `/api/cms/runtime-metrics`;
+};
+
+export const getRuntimeMetrics = async (
+  params?: GetRuntimeMetricsParams,
+  options?: RequestInit,
+): Promise<RuntimeMetrics> => {
+  return customFetch<RuntimeMetrics>(getGetRuntimeMetricsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetRuntimeMetricsQueryKey = (
+  params?: GetRuntimeMetricsParams,
+) => {
+  return [`/api/cms/runtime-metrics`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetRuntimeMetricsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getRuntimeMetrics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetRuntimeMetricsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuntimeMetrics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetRuntimeMetricsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getRuntimeMetrics>>
+  > = ({ signal }) => getRuntimeMetrics(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getRuntimeMetrics>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetRuntimeMetricsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getRuntimeMetrics>>
+>;
+export type GetRuntimeMetricsQueryError = ErrorType<void>;
+
+export function useGetRuntimeMetrics<
+  TData = Awaited<ReturnType<typeof getRuntimeMetrics>>,
+  TError = ErrorType<void>,
+>(
+  params?: GetRuntimeMetricsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getRuntimeMetrics>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetRuntimeMetricsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary Read an app-wide Orion aggregate snapshot without importing traffic.
@@ -6259,6 +6359,665 @@ export const useBulkSetMediaCategory = <
   TContext
 > => {
   return useMutation(getBulkSetMediaCategoryMutationOptions(options));
+};
+
+/**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+export const getGetMediaAiSuggestStatusUrl = () => {
+  return `/api/cms/media/ai-suggest/status`;
+};
+
+export const getMediaAiSuggestStatus = async (
+  options?: RequestInit,
+): Promise<MediaAiSuggestStatus> => {
+  return customFetch<MediaAiSuggestStatus>(getGetMediaAiSuggestStatusUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMediaAiSuggestStatusQueryKey = () => {
+  return [`/api/cms/media/ai-suggest/status`] as const;
+};
+
+export const getGetMediaAiSuggestStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMediaAiSuggestStatusQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>
+  > = ({ signal }) => getMediaAiSuggestStatus({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMediaAiSuggestStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMediaAiSuggestStatus>>
+>;
+export type GetMediaAiSuggestStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Whether AI title/tag suggestions (Microsoft Foundry) are configured
+ */
+
+export function useGetMediaAiSuggestStatus<
+  TData = Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMediaAiSuggestStatus>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMediaAiSuggestStatusQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+export const getListMediaAiSuggestCandidatesUrl = () => {
+  return `/api/cms/media/ai-suggest/candidates`;
+};
+
+export const listMediaAiSuggestCandidates = async (
+  options?: RequestInit,
+): Promise<MediaAiSuggestCandidates> => {
+  return customFetch<MediaAiSuggestCandidates>(
+    getListMediaAiSuggestCandidatesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListMediaAiSuggestCandidatesQueryKey = () => {
+  return [`/api/cms/media/ai-suggest/candidates`] as const;
+};
+
+export const getListMediaAiSuggestCandidatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListMediaAiSuggestCandidatesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>
+  > = ({ signal }) =>
+    listMediaAiSuggestCandidates({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListMediaAiSuggestCandidatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>
+>;
+export type ListMediaAiSuggestCandidatesQueryError =
+  ErrorType<ForbiddenResponse>;
+
+/**
+ * @summary Ids of images still on a placeholder title (admin only)
+ */
+
+export function useListMediaAiSuggestCandidates<
+  TData = Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+  TError = ErrorType<ForbiddenResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listMediaAiSuggestCandidates>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListMediaAiSuggestCandidatesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const getBulkSuggestMediaTitlesUrl = () => {
+  return `/api/cms/media/ai-suggest/bulk`;
+};
+
+export const bulkSuggestMediaTitles = async (
+  bulkSuggestMediaBody: BulkSuggestMediaBody,
+  options?: RequestInit,
+): Promise<BulkSuggestMediaResponse> => {
+  return customFetch<BulkSuggestMediaResponse>(getBulkSuggestMediaTitlesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkSuggestMediaBody),
+  });
+};
+
+export const getBulkSuggestMediaTitlesMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    TError,
+    { data: BodyType<BulkSuggestMediaBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+  TError,
+  { data: BodyType<BulkSuggestMediaBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkSuggestMediaTitles"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    { data: BodyType<BulkSuggestMediaBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkSuggestMediaTitles(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkSuggestMediaTitlesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>
+>;
+export type BulkSuggestMediaTitlesMutationBody = BodyType<BulkSuggestMediaBody>;
+export type BulkSuggestMediaTitlesMutationError = ErrorType<
+  BadRequestResponse | ForbiddenResponse | void
+>;
+
+/**
+ * @summary Generate and save AI titles/tags for a batch of placeholder-titled images. Images whose title was already edited are skipped; existing tags are never replaced (admin only).
+ */
+export const useBulkSuggestMediaTitles = <
+  TError = ErrorType<BadRequestResponse | ForbiddenResponse | void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+    TError,
+    { data: BodyType<BulkSuggestMediaBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkSuggestMediaTitles>>,
+  TError,
+  { data: BodyType<BulkSuggestMediaBody> },
+  TContext
+> => {
+  return useMutation(getBulkSuggestMediaTitlesMutationOptions(options));
+};
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const getSuggestCmsMediaTitleUrl = (id: string) => {
+  return `/api/cms/media/${id}/suggest`;
+};
+
+export const suggestCmsMediaTitle = async (
+  id: string,
+  options?: RequestInit,
+): Promise<MediaAiSuggestion> => {
+  return customFetch<MediaAiSuggestion>(getSuggestCmsMediaTitleUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSuggestCmsMediaTitleMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["suggestCmsMediaTitle"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return suggestCmsMediaTitle(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SuggestCmsMediaTitleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>
+>;
+
+export type SuggestCmsMediaTitleMutationError = ErrorType<void>;
+
+/**
+ * @summary AI-suggested title and tags for one image (not saved)
+ */
+export const useSuggestCmsMediaTitle = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof suggestCmsMediaTitle>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getSuggestCmsMediaTitleMutationOptions(options));
+};
+
+/**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+export const getSelectLegacyLibraryAssetUrl = (id: number) => {
+  return `/api/cms/library-assets/asset/${id}/media`;
+};
+
+export const selectLegacyLibraryAsset = async (
+  id: number,
+  options?: RequestInit,
+): Promise<MediaItem> => {
+  return customFetch<MediaItem>(getSelectLegacyLibraryAssetUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSelectLegacyLibraryAssetMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["selectLegacyLibraryAsset"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return selectLegacyLibraryAsset(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SelectLegacyLibraryAssetMutationResult = NonNullable<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>
+>;
+
+export type SelectLegacyLibraryAssetMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+>;
+
+/**
+ * @summary Obtain a reusable media reference for an older asset without copying file bytes
+ */
+export const useSelectLegacyLibraryAsset = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof selectLegacyLibraryAsset>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getSelectLegacyLibraryAssetMutationOptions(options));
+};
+
+/**
+ * @summary List stored content references before replacing a shared file
+ */
+export const getGetLibraryAssetUsageUrl = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return `/api/cms/library-assets/${source}/${id}/usage`;
+};
+
+export const getLibraryAssetUsage = async (
+  source: "media" | "asset",
+  id: string,
+  options?: RequestInit,
+): Promise<LibraryAssetUsage> => {
+  return customFetch<LibraryAssetUsage>(
+    getGetLibraryAssetUsageUrl(source, id),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetLibraryAssetUsageQueryKey = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return [`/api/cms/library-assets/${source}/${id}/usage`] as const;
+};
+
+export const getGetLibraryAssetUsageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+>(
+  source: "media" | "asset",
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLibraryAssetUsageQueryKey(source, id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLibraryAssetUsage>>
+  > = ({ signal }) =>
+    getLibraryAssetUsage(source, id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(source && id),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLibraryAssetUsageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLibraryAssetUsage>>
+>;
+export type GetLibraryAssetUsageQueryError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | void
+>;
+
+/**
+ * @summary List stored content references before replacing a shared file
+ */
+
+export function useGetLibraryAssetUsage<
+  TData = Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+>(
+  source: "media" | "asset",
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLibraryAssetUsage>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLibraryAssetUsageQueryOptions(source, id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const getReplaceLibraryAssetFileUrl = (
+  source: "media" | "asset",
+  id: string,
+) => {
+  return `/api/cms/library-assets/${source}/${id}/file`;
+};
+
+export const replaceLibraryAssetFile = async (
+  source: "media" | "asset",
+  id: string,
+  replaceLibraryAssetFileBody: Blob,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getReplaceLibraryAssetFileUrl(source, id), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      ...options?.headers,
+    },
+    body: JSON.stringify(replaceLibraryAssetFileBody),
+  });
+};
+
+export const getReplaceLibraryAssetFileMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    TError,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+  TError,
+  { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+  TContext
+> => {
+  const mutationKey = ["replaceLibraryAssetFile"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> }
+  > = (props) => {
+    const { source, id, data } = props ?? {};
+
+    return replaceLibraryAssetFile(source, id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReplaceLibraryAssetFileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>
+>;
+export type ReplaceLibraryAssetFileMutationBody = BodyType<Blob>;
+export type ReplaceLibraryAssetFileMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | void
+>;
+
+/**
+ * @summary Replace asset file bytes while preserving its identity and public URL
+ */
+export const useReplaceLibraryAssetFile = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | void
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+    TError,
+    { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof replaceLibraryAssetFile>>,
+  TError,
+  { source: "media" | "asset"; id: string; data: BodyType<Blob> },
+  TContext
+> => {
+  return useMutation(getReplaceLibraryAssetFileMutationOptions(options));
 };
 
 /**
@@ -13821,6 +14580,93 @@ export const useRetryFailedAdminFormSubmissions = <
   return useMutation(
     getRetryFailedAdminFormSubmissionsMutationOptions(options),
   );
+};
+
+/**
+ * Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.
+ * @summary Prepare an enquiry for human review
+ */
+export const getCreateEnquiryDraftUrl = () => {
+  return `/api/enquiries/drafts`;
+};
+
+export const createEnquiryDraft = async (
+  enquiryInput: EnquiryInput,
+  options?: RequestInit,
+): Promise<EnquiryDraft> => {
+  return customFetch<EnquiryDraft>(getCreateEnquiryDraftUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(enquiryInput),
+  });
+};
+
+export const getCreateEnquiryDraftMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    TError,
+    { data: BodyType<EnquiryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createEnquiryDraft>>,
+  TError,
+  { data: BodyType<EnquiryInput> },
+  TContext
+> => {
+  const mutationKey = ["createEnquiryDraft"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    { data: BodyType<EnquiryInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createEnquiryDraft(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateEnquiryDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createEnquiryDraft>>
+>;
+export type CreateEnquiryDraftMutationBody = BodyType<EnquiryInput>;
+export type CreateEnquiryDraftMutationError = ErrorType<void>;
+
+/**
+ * @summary Prepare an enquiry for human review
+ */
+export const useCreateEnquiryDraft = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createEnquiryDraft>>,
+    TError,
+    { data: BodyType<EnquiryInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createEnquiryDraft>>,
+  TError,
+  { data: BodyType<EnquiryInput> },
+  TContext
+> => {
+  return useMutation(getCreateEnquiryDraftMutationOptions(options));
 };
 
 /**

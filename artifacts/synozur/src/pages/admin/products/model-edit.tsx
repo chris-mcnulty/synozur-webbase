@@ -33,6 +33,7 @@ import {
 } from "@/components/admin/MediaPickerModal";
 import { useToast } from "@/hooks/use-toast";
 import type { MediaItem } from "@workspace/api-client-react";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -722,6 +723,7 @@ export default function ModelEdit({ id }: Props) {
 
         {/* Sidebar */}
         <aside className="space-y-4">
+          <TopicCollectionsCard kind="model" refId={id} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-medium">Active</Label>

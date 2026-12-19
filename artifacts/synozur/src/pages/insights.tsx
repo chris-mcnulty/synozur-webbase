@@ -1,9 +1,9 @@
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
 import { motion } from "framer-motion";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Search, Rss, Sparkles } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -131,9 +131,9 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: 0.4, delay: Math.min(index, 8) * 0.04 }}
-      className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card"
+      className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card flex flex-col"
     >
-      <Link href={`/insights/${post.slug}`} className="block">
+      <Link href={`/insights/${post.slug}`} className="flex flex-col h-full">
         <div className="relative aspect-[16/9] overflow-hidden bg-card">
           {hero ? (
             <img
@@ -150,7 +150,7 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
         </div>
-        <div className="p-6">
+        <div className="p-6 flex flex-col flex-1">
           <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground mb-3">
             {cat && <span className="text-primary">{cat}</span>}
             {cat && <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />}
@@ -164,7 +164,7 @@ function PostCard({ post, index }: { post: PublicPost; index: number }) {
               {post.excerpt}
             </p>
           )}
-          <span className="inline-flex items-center text-sm font-medium text-primary">
+          <span className="mt-auto inline-flex items-center text-sm font-medium text-primary">
             Read <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
           </span>
         </div>
@@ -222,11 +222,38 @@ function FeaturedCard({ post }: { post: PublicPost }) {
   );
 }
 
+function buildInsightsQuery(
+  category: string | null,
+  q: string,
+  page: number,
+): string {
+  const n = new URLSearchParams();
+  if (category) n.set("category", category);
+  if (q.trim()) n.set("q", q.trim());
+  if (page > 1) n.set("page", String(page));
+  const s = n.toString();
+  return s ? `?${s}` : "";
+}
+
 export default function Insights() {
-  const [page, setPage] = useState(1);
-  const [activeCat, setActiveCat] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [searchInput, setSearchInput] = useState("");
+  const [, navigate] = useLocation();
+  const searchString = useSearch();
+  const urlParams = useMemo(() => new URLSearchParams(searchString), [searchString]);
+  const activeCat = urlParams.get("category")?.trim() || null;
+  const search = urlParams.get("q") ?? "";
+  const page = Math.max(1, parseInt(urlParams.get("page") ?? "1", 10) || 1);
+  const [searchInput, setSearchInput] = useState(search);
+
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+
+  function updateQuery(nextCat: string | null, nextSearch: string, nextPage: number) {
+    const nextUrl = `/insights${buildInsightsQuery(nextCat, nextSearch, nextPage)}`;
+    const currentSearch = searchString ? `?${searchString.replace(/^\?/, "")}` : "";
+    if (nextUrl === `/insights${currentSearch}`) return;
+    navigate(nextUrl);
+  }
 
   const categoriesQ = useListCmsCategories();
   const categories = categoriesQ.data ?? [];
@@ -322,10 +349,9 @@ export default function Insights() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-10">
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => {
-                  setActiveCat(null);
-                  setPage(1);
-                }}
+                type="button"
+                aria-pressed={activeCat === null}
+                onClick={() => updateQuery(null, search, 1)}
                 className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
                   activeCat === null
                     ? "border-primary bg-primary text-primary-foreground"
@@ -337,10 +363,9 @@ export default function Insights() {
               {categories.map((c) => (
                 <button
                   key={c.id}
-                  onClick={() => {
-                    setActiveCat(c.slug);
-                    setPage(1);
-                  }}
+                  type="button"
+                  aria-pressed={activeCat === c.slug}
+                  onClick={() => updateQuery(c.slug, search, 1)}
                   className={`px-4 py-2 rounded-full text-sm font-medium border transition-colors ${
                     activeCat === c.slug
                       ? "border-primary bg-primary text-primary-foreground"
@@ -354,8 +379,7 @@ export default function Insights() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                setSearch(searchInput);
-                setPage(1);
+                updateQuery(activeCat, searchInput, 1);
               }}
               className="relative w-full md:w-72"
               role="search"
@@ -366,7 +390,11 @@ export default function Insights() {
                 placeholder="Search posts"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                onBlur={() => setSearch(searchInput)}
+                onBlur={() => {
+                  if (searchInput.trim() !== search.trim()) {
+                    updateQuery(activeCat, searchInput, 1);
+                  }
+                }}
                 className="pl-9"
                 aria-label="Search posts"
               />
@@ -421,7 +449,7 @@ export default function Insights() {
                   <Button
                     variant="outline"
                     disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={() => updateQuery(activeCat, search, Math.max(1, page - 1))}
                   >
                     Previous
                   </Button>
@@ -431,7 +459,7 @@ export default function Insights() {
                   <Button
                     variant="outline"
                     disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    onClick={() => updateQuery(activeCat, search, Math.min(totalPages, page + 1))}
                   >
                     Next
                   </Button>

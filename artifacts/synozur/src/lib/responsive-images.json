@@ -1,0 +1,76 @@
+{
+  "/images/tribal/city-conversation.jpg": {
+    "width": 2048,
+    "height": 1366,
+    "widths": [
+      640,
+      960,
+      1280,
+      1600,
+      2048
+    ],
+    "formats": [
+      "avif",
+      "webp",
+      "jpg"
+    ]
+  },
+  "/images/tribal/computer-lab.jpg": {
+    "width": 1600,
+    "height": 1067,
+    "widths": [
+      640,
+      960,
+      1280,
+      1600
+    ],
+    "formats": [
+      "avif",
+      "webp",
+      "jpg"
+    ]
+  },
+  "/images/tribal/tablet-conversation.jpg": {
+    "width": 1600,
+    "height": 1067,
+    "widths": [
+      640,
+      960,
+      1280,
+      1600
+    ],
+    "formats": [
+      "avif",
+      "webp",
+      "jpg"
+    ]
+  },
+  "/images/tribal/sandstone-canyon.jpg": {
+    "width": 2560,
+    "height": 1008,
+    "widths": [
+      768,
+      1280,
+      1920,
+      2560
+    ],
+    "formats": [
+      "avif",
+      "webp",
+      "jpg"
+    ]
+  },
+  "/images/tribal/night-sky.jpg": {
+    "width": 1800,
+    "height": 950,
+    "widths": [
+      960,
+      1800
+    ],
+    "formats": [
+      "avif",
+      "webp",
+      "jpg"
+    ]
+  }
+}

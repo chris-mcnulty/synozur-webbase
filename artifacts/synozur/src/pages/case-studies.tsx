@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Meta } from "@/lib/meta";
 import { useParentPage } from "@/lib/parent-page";
 import { motion } from "framer-motion";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { api, type CaseStudyDto } from "@/lib/api";
 import { caseStudies as staticCaseStudies } from "@/data/case-studies";
@@ -11,6 +11,14 @@ import { cn } from "@/lib/utils";
 import { useOverride } from "@/lib/experiments";
 
 const ALL = "All";
+
+function buildCaseStudiesQuery(industry: string, service: string): string {
+  const n = new URLSearchParams();
+  if (industry && industry !== ALL) n.set("industry", industry);
+  if (service && service !== ALL) n.set("service", service);
+  const s = n.toString();
+  return s ? `?${s}` : "";
+}
 
 // Adapt the legacy static-TS case study shape to the DTO surface so the
 // page code reads from a single type regardless of source.
@@ -54,8 +62,30 @@ function staticAsDto(s: (typeof staticCaseStudies)[number]): CaseStudyDto {
 }
 
 export default function CaseStudies() {
-  const [industry, setIndustry] = useState<string>(ALL);
-  const [tag, setTag] = useState<string>(ALL);
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const industry = params.get("industry")?.trim() || ALL;
+  const tag = params.get("service")?.trim() || ALL;
+
+  function updateFilters(nextIndustry: string, nextService: string) {
+    const nextUrl = `/case-studies${buildCaseStudiesQuery(nextIndustry, nextService)}`;
+    const currentSearch = search ? `?${search.replace(/^\?/, "")}` : "";
+    if (nextUrl === `/case-studies${currentSearch}`) return;
+    navigate(nextUrl);
+  }
+
+  function setIndustry(next: string) {
+    updateFilters(next, tag);
+  }
+
+  function setTag(next: string) {
+    updateFilters(industry, next);
+  }
+
+  function resetFilters() {
+    updateFilters(ALL, ALL);
+  }
 
   const listQ = useQuery({
     queryKey: ["case-studies"],
@@ -173,10 +203,7 @@ export default function CaseStudies() {
               {isFiltered && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIndustry(ALL);
-                    setTag(ALL);
-                  }}
+                  onClick={resetFilters}
                   className="text-sm font-medium text-primary hover:underline"
                   data-testid="filter-reset"
                 >
@@ -200,10 +227,7 @@ export default function CaseStudies() {
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setIndustry(ALL);
-                  setTag(ALL);
-                }}
+                onClick={resetFilters}
                 className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-6 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90"
                 data-testid="filter-reset-empty"
               >
@@ -219,9 +243,9 @@ export default function CaseStudies() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.05 }}
-                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card"
+                  className="group rounded-2xl border border-border/60 bg-card overflow-hidden hover:border-primary/40 transition-colors nebula-card flex flex-col"
                 >
-                  <Link href={`/case-studies/${s.slug}`} className="block">
+                  <Link href={`/case-studies/${s.slug}`} className="flex flex-col h-full">
                     <div className="relative aspect-[4/3] overflow-hidden">
                       <img
                         src={s.heroImage}
@@ -238,7 +262,7 @@ export default function CaseStudies() {
                         </span>
                       </div>
                     </div>
-                    <div className="p-7">
+                    <div className="p-7 flex flex-col flex-1">
                       <p className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
                         {s.clientLabel}
                       </p>
@@ -248,7 +272,7 @@ export default function CaseStudies() {
                       <p className="text-muted-foreground mb-6 leading-relaxed line-clamp-3">
                         {s.summary}
                       </p>
-                      <div className="flex items-center justify-between pt-4 border-t border-border/50">
+                      <div className="mt-auto flex items-center justify-between pt-4 border-t border-border/50">
                         <span className="text-sm font-semibold text-primary leading-tight pr-3">
                           {s.headline}
                         </span>

@@ -68,6 +68,25 @@ tags:
   - name: CmsApiKeys
     description: Admin API key management for machine-to-machine access.
 paths:
+  /cms/runtime-metrics:
+    get:
+      operationId: getRuntimeMetrics
+      tags: [SiteHealth]
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, minimum: 1, maximum: 60, default: 30 }
+      responses:
+        "200":
+          description: Daily per-process memory and cache observations, retained for 60 days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeMetrics"
+        "401":
+          description: Sign-in required
+        "403":
+          description: Editor or administrator required
   /cms/traffic/orion:
     get:
       operationId: getCmsOrionTraffic
@@ -1369,6 +1388,7 @@ paths:
             default: 50
         - in: query
           name: search
+          description: Matches title (alt text), original file name or tag.
           schema:
             type: string
         - in: query
@@ -1433,6 +1453,204 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /cms/media/ai-suggest/status:
+    get:
+      operationId: getMediaAiSuggestStatus
+      tags:
+        - CMS Media
+      summary: Whether AI title/tag suggestions (Microsoft Foundry) are configured
+      responses:
+        '200':
+          description: Configuration status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAiSuggestStatus'
+  /cms/media/ai-suggest/candidates:
+    get:
+      operationId: listMediaAiSuggestCandidates
+      tags:
+        - CMS Media
+      summary: Ids of images still on a placeholder title (admin only)
+      responses:
+        '200':
+          description: Candidate ids
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAiSuggestCandidates'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /cms/media/ai-suggest/bulk:
+    post:
+      operationId: bulkSuggestMediaTitles
+      tags:
+        - CMS Media
+      summary: >-
+        Generate and save AI titles/tags for a batch of placeholder-titled
+        images. Images whose title was already edited are skipped; existing
+        tags are never replaced (admin only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkSuggestMediaBody'
+      responses:
+        '200':
+          description: Batch summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkSuggestMediaResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          description: Microsoft Foundry is not configured
+  /cms/media/{id}/suggest:
+    post:
+      operationId: suggestCmsMediaTitle
+      tags:
+        - CMS Media
+      summary: AI-suggested title and tags for one image (not saved)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Suggestion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAiSuggestion'
+        '404':
+          description: Not found
+        '422':
+          description: Not a raster image
+        '502':
+          description: Foundry request failed
+        '503':
+          description: Microsoft Foundry is not configured
+  /cms/library-assets/asset/{id}/media:
+    post:
+      operationId: selectLegacyLibraryAsset
+      tags: [CMS Media]
+      summary: Obtain a reusable media reference for an older asset without copying file bytes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Existing or newly registered media reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /cms/library-assets/{source}/{id}/usage:
+    get:
+      operationId: getLibraryAssetUsage
+      tags: [CMS Media]
+      summary: List stored content references before replacing a shared file
+      parameters:
+        - in: path
+          name: source
+          required: true
+          schema:
+            type: string
+            enum: [media, asset]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current references, including unpublished content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryAssetUsage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          description: Usage lookup failed; no partial results returned
+  /cms/library-assets/{source}/{id}/file:
+    put:
+      operationId: replaceLibraryAssetFile
+      tags:
+        - CMS Media
+      summary: Replace asset file bytes while preserving its identity and public URL
+      parameters:
+        - in: path
+          name: source
+          required: true
+          schema:
+            type: string
+            enum: [media, asset]
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-File-Name
+          required: true
+          description: URI-encoded original filename
+          schema:
+            type: string
+        - in: header
+          name: X-File-Type
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: File replaced; identity, URL, title, tags and category preserved
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Asset changed during upload or does not have a replaceable URL
+        '413':
+          description: Replacement exceeds 50 MB
+        '502':
+          description: SharePoint upload failed; existing file preserved
   /cms/media/{id}:
     patch:
       operationId: updateCmsMedia
@@ -2990,6 +3208,22 @@ paths:
       summary: Unified list of asset library items (merges legacy assets and media)
       parameters:
         - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: kind
+          schema:
+            type: string
+            enum: [image, document, video]
+        - in: query
           name: search
           schema:
             type: string
@@ -3759,6 +3993,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /enquiries/drafts:
+    post: {"operationId": "createEnquiryDraft", "summary": "Prepare an enquiry for human review", "description": "Ask for explicit permission before sharing these five fields. Use a new random UUID per enquiry; retry identical requests with that key within 30 minutes. Give the private review URL only to the person. Do not log or open it. Only the person can edit and Send after a bot check before expiry (30 minutes). Never books a meeting; direct people to /book or /contact.", "parameters": [{"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"in": "header", "name": "User-Permission", "required": true, "schema": {"type": "string", "enum": ["granted"]}}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EnquiryInput"}}}}, "responses": {"201": {"description": "Draft only. Neither submitted nor booked.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EnquiryDraft"}}}}, "400": {"description": "Invalid fields, key or JSON"}, "403": {"description": "Missing explicit user permission"}, "409": {"description": "Key reused with changed data or already consumed"}, "413": {"description": "Body exceeds 32 KiB"}, "415": {"description": "Requires application/json"}, "429": {"description": "Rate limited; wait before retrying"}, "503": {"description": "Unavailable"}}}
   /forms/contact:
     post:
       tags:
@@ -5369,6 +5605,104 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    EnquiryInput: {"type": "object", "additionalProperties": false, "required": ["name", "company", "email", "message", "inquiryType"], "properties": {"name": {"type": "string", "minLength": 2, "maxLength": 200}, "company": {"type": "string", "minLength": 2, "maxLength": 200}, "email": {"type": "string", "minLength": 3, "maxLength": 320, "format": "email"}, "message": {"type": "string", "minLength": 10, "maxLength": 4970}, "inquiryType": {"type": "string", "enum": ["general", "consulting", "partnership", "software-support"]}}}
+    EnquiryDraft: {"type": "object", "additionalProperties": false, "required": ["status", "expiresAt", "reviewUrl"], "properties": {"status": {"type": "string", "enum": ["draft"]}, "expiresAt": {"type": "string", "format": "date-time"}, "reviewUrl": {"type": "string", "format": "uri"}}}
+    LibraryAssetUsage:
+      type: object
+      required: [items, total, warnings]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibraryAssetUsageItem'
+        total:
+          type: integer
+        warnings:
+          type: array
+          items:
+            type: string
+    LibraryAssetUsageItem:
+      type: object
+      required: [kind, id, title, path, status, fields]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        path:
+          type: [string, 'null']
+        status:
+          type: [string, 'null']
+        fields:
+          type: array
+          items:
+            type: string
+    RuntimeMetrics:
+      type: object
+      required: [days, rows, status]
+      properties:
+        days: { type: integer }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/RuntimeMetricDay" }
+        status: { $ref: "#/components/schemas/RuntimeStatus" }
+    RuntimeStatus:
+      type: object
+      description: Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.
+      required: [level, evaluatedAt, latestSampleAt, latestSampleAgeMinutes, currentProcesses, processesSeen, thresholds, alerts]
+      properties:
+        level: { type: string, enum: [ok, unknown, warning, critical] }
+        evaluatedAt: { type: string, format: date-time }
+        latestSampleAt: { type: [string, "null"], format: date-time }
+        latestSampleAgeMinutes: { type: [number, "null"] }
+        currentProcesses: { type: integer }
+        processesSeen: { type: integer }
+        thresholds:
+          type: object
+          required: [warnPercent, criticalPercent, consecutiveSamples, intervalMinutes, continuityMinutes, staleAfterMinutes, stoppedAfterMinutes, lookbackHours]
+          properties:
+            warnPercent: { type: number }
+            criticalPercent: { type: number }
+            consecutiveSamples: { type: integer }
+            intervalMinutes: { type: number }
+            continuityMinutes: { type: number }
+            staleAfterMinutes: { type: number }
+            stoppedAfterMinutes: { type: number }
+            lookbackHours: { type: number }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/RuntimeAlert" }
+    RuntimeAlert:
+      type: object
+      required: [kind, severity, instance, since, message]
+      properties:
+        kind: { type: string, enum: [no_samples, stale_samples, sampler_failing, sustained_pressure, limit_unknown, sampling_gap, restart] }
+        severity: { type: string, enum: [info, warning, critical] }
+        instance: { type: [string, "null"] }
+        since: { type: [string, "null"], format: date-time }
+        message: { type: string }
+    RuntimeMetricDay:
+      type: object
+      required: [day, samples, instances, rssP95, rssMax, heapMax, cacheMax, containerMax, limitMin, utilizationMax, hits, misses, evictions, failures, coalesced, rejected]
+      properties:
+        day: { type: string }
+        samples: { type: integer }
+        instances: { type: integer }
+        rssP95: { type: number }
+        rssMax: { type: number }
+        heapMax: { type: number }
+        cacheMax: { type: number }
+        containerMax: { type: [number, "null"] }
+        limitMin: { type: [number, "null"] }
+        utilizationMax: { type: [number, "null"] }
+        hits: { type: number }
+        misses: { type: number }
+        evictions: { type: number }
+        failures: { type: number }
+        coalesced: { type: number }
+        rejected: { type: number }
     OrionTrafficSnapshot:
       type: object
       required: [data, fetchedAt, stale]
@@ -6436,6 +6770,11 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: Editor labels used to find the item in the media picker.
+          type: array
+          items:
+            type: string
         categoryId:
           type: string
           format: uuid
@@ -6501,6 +6840,16 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: >-
+            Editor labels. Trimmed and de-duplicated (case-insensitive) by
+            the server. On update, the list replaces the stored tags.
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
         categoryId:
           type: string
           format: uuid
@@ -6508,6 +6857,16 @@ components:
     UpdateMediaBody:
       type: object
       properties:
+        tags:
+          description: >-
+            Editor labels. Trimmed and de-duplicated (case-insensitive) by
+            the server. On update, the list replaces the stored tags.
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 60
         altText:
           description: >-
             When provided must be a non-empty string. Omit to leave
@@ -6530,6 +6889,92 @@ components:
           type: string
           format: uuid
           nullable: true
+    MediaAiSuggestStatus:
+      type: object
+      required:
+        - configured
+        - provider
+      properties:
+        configured:
+          type: boolean
+        provider:
+          type: string
+        message:
+          type: string
+          nullable: true
+    MediaAiSuggestion:
+      type: object
+      required:
+        - title
+        - tags
+      properties:
+        title:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    MediaAiSuggestCandidates:
+      type: object
+      required:
+        - ids
+        - total
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        total:
+          type: integer
+    BulkSuggestMediaBody:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            type: string
+            format: uuid
+    BulkSuggestMediaItemResult:
+      type: object
+      required:
+        - id
+        - outcome
+      properties:
+        id:
+          type: string
+        outcome:
+          type: string
+          enum: [updated, skipped, failed]
+        reason:
+          type: string
+        title:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    BulkSuggestMediaResponse:
+      type: object
+      required:
+        - updated
+        - skipped
+        - failed
+        - results
+      properties:
+        updated:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkSuggestMediaItemResult'
     BulkSetMediaCategoryBody:
       type: object
       required:
@@ -6623,12 +7068,16 @@ components:
           type: integer
     LibraryAssetItem:
       type: object
+      description: Unified library asset. File replacement retains identity and updates replacedAt.
       required:
         - source
         - id
         - storageKey
         - uploadedAt
       properties:
+        replacedAt:
+          type: [string, "null"]
+          format: date-time
         source:
           type: string
           enum:
@@ -6659,6 +7108,11 @@ components:
         originalName:
           type: string
           nullable: true
+        tags:
+          description: Editor labels (media rows only; legacy assets have none).
+          type: array
+          items:
+            type: string
         categoryId:
           type: string
           format: uuid

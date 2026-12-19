@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ObjectUploader } from "@workspace/object-storage-web";
 import {
@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ZoomIn,
   X,
+  Sparkles,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -32,9 +33,17 @@ import {
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { useAdminAccess } from "@/components/admin/AdminGate";
 import { AssetCategoriesModal } from "@/components/admin/AssetCategoriesModal";
+import { ReplaceAssetFile } from "@/components/admin/ReplaceAssetFile";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/asset-kind";
+import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
+import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
+import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
+import {
+  BulkAiTitlesDialog,
+  SuggestTitleTagsButton,
+} from "@/components/admin/MediaAiSuggest";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
 import {
   useListAssetCategories,
@@ -45,6 +54,7 @@ import {
   useUpdateAsset,
   useDeleteAsset,
   getListLibraryAssetsQueryKey,
+  getListCmsMediaQueryKey,
   type LibraryAssetItem,
   type AssetCategory,
 } from "@workspace/api-client-react";
@@ -63,6 +73,11 @@ function itemUrl(item: LibraryAssetItem, options?: { width?: number }): string {
   } else {
     resolved = `${BASE_PATH}/api/storage${item.storageKey}`;
   }
+  // Only previews get a revision query. Copy URL keeps the stable public URL.
+  if (options && item.replacedAt) {
+    const [path, hash] = resolved.split("#");
+    resolved = `${path}${path!.includes("?") ? "&" : "?"}v=${encodeURIComponent(item.replacedAt)}${hash ? `#${hash}` : ""}`;
+  }
   return withWidth(resolved, options?.width);
 }
 
@@ -74,17 +89,7 @@ function absoluteItemUrl(item: LibraryAssetItem): string {
 }
 
 function displayName(item: LibraryAssetItem): string {
-  return (
-    item.originalName ??
-    item.altText ??
-    item.storageKey.split("/").pop() ??
-    "(unnamed)"
-  );
-}
-
-function isPlaceholderAlt(altText: string | null | undefined): boolean {
-  if (!altText) return true;
-  return /^Image:\s/.test(altText.trim());
+  return mediaDisplayName(item);
 }
 
 export default function AssetsLibrary() {
@@ -99,6 +104,18 @@ export default function AssetsLibrary() {
   const [uploadCategoryId, setUploadCategoryId] = useState<string | null>(null);
   const [lightboxItem, setLightboxItem] = useState<LibraryAssetItem | null>(null);
   const [copiedLightbox, setCopiedLightbox] = useState(false);
+  const [bulkAiOpen, setBulkAiOpen] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [tagsDraft, setTagsDraft] = useState<string[]>([]);
+  const [savingDetail, setSavingDetail] = useState(false);
+  const lightboxIdRef = useRef<string | null>(null);
+  lightboxIdRef.current = lightboxItem?.id ?? null;
+
+  useEffect(() => {
+    if (!lightboxItem) return;
+    setTitleDraft(lightboxItem.altText ?? "");
+    setTagsDraft(lightboxItem.tags ?? []);
+  }, [lightboxItem]);
 
   const invalidate = () =>
     qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
@@ -183,6 +200,12 @@ export default function AssetsLibrary() {
     await invalidate();
   };
 
+  const handleSaveTags = async (item: LibraryAssetItem, tags: string[]) => {
+    if (item.source !== "media") return;
+    await updateMedia.mutateAsync({ id: item.id, data: { tags } });
+    await invalidate();
+  };
+
   const handleChangeCategory = async (
     item: LibraryAssetItem,
     nextCategoryId: string | null,
@@ -210,6 +233,33 @@ export default function AssetsLibrary() {
     }
   };
 
+  const handleSaveLightbox = async () => {
+    if (!lightboxItem || lightboxItem.source !== "media") return;
+    const title = titleDraft.trim();
+    if (!title) return;
+    const titleChanged = title !== (lightboxItem.altText ?? "");
+    const tagsChanged =
+      tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+    if (!titleChanged && !tagsChanged) return;
+    setSavingDetail(true);
+    try {
+      const row = await updateMedia.mutateAsync({
+        id: lightboxItem.id,
+        data: {
+          ...(titleChanged ? { altText: title } : {}),
+          ...(tagsChanged ? { tags: tagsDraft } : {}),
+        },
+      });
+      setLightboxItem({ ...lightboxItem, altText: row.altText, tags: row.tags ?? [] });
+      toast({ title: "Saved", description: mediaDisplayName(row) });
+      await invalidate();
+    } catch {
+      // onError toast already shown
+    } finally {
+      setSavingDetail(false);
+    }
+  };
+
   const handleCopyLightboxUrl = () => {
     if (!lightboxItem) return;
     const url = absoluteItemUrl(lightboxItem);
@@ -225,6 +275,15 @@ export default function AssetsLibrary() {
       crumbs={[{ label: "Admin", href: "/" }, { label: "Library" }, { label: "Assets" }]}
       actions={
         <>
+          {access?.isAdmin ? (
+            <Button
+              variant="outline"
+              onClick={() => setBulkAiOpen(true)}
+              data-testid="button-bulk-ai-titles"
+            >
+              <Sparkles className="h-4 w-4 mr-1" /> AI titles for untitled images
+            </Button>
+          ) : null}
           {access?.isAdmin ? (
             <Button
               variant="outline"
@@ -296,7 +355,7 @@ export default function AssetsLibrary() {
         <div className="relative flex-1 min-w-[12rem] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search assets…"
+            placeholder="Search by title, file name or tag…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -389,6 +448,7 @@ export default function AssetsLibrary() {
               }}
               onDelete={() => handleDelete(item)}
               onSaveAlt={(alt) => handleSaveAlt(item, alt)}
+              onSaveTags={(tags) => handleSaveTags(item, tags)}
               onChangeCategory={(id) => handleChangeCategory(item, id)}
               onPreview={() => setLightboxItem(item)}
             />
@@ -397,15 +457,20 @@ export default function AssetsLibrary() {
       )}
 
       <AssetCategoriesModal open={catsModalOpen} onClose={() => setCatsModalOpen(false)} />
+      <BulkAiTitlesDialog open={bulkAiOpen} onClose={() => setBulkAiOpen(false)} />
 
       {/* Lightbox */}
       <Dialog open={!!lightboxItem} onOpenChange={(o) => !o && setLightboxItem(null)}>
         <DialogContent className="max-w-3xl p-0 overflow-hidden">
           {lightboxItem && (() => {
             const isImage = (lightboxItem.mime ?? "").startsWith("image/");
-            const fullUrl = itemUrl(lightboxItem);
+            const fullUrl = itemUrl(lightboxItem, {});
             const absUrl = absoluteItemUrl(lightboxItem);
             const name = displayName(lightboxItem);
+            const unsavedMetadata = isImage && lightboxItem.source === "media" && (
+              titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+              tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")
+            );
             const cat = lightboxItem.categoryId
               ? categories.find((c) => c.id === lightboxItem.categoryId)
               : lightboxItem.categorySlug
@@ -451,6 +516,82 @@ export default function AssetsLibrary() {
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
+                  {!!access?.isEditorOrAbove && lightboxItem.storageKey.startsWith("/objects/") && (
+                    <ReplaceAssetFile
+                      key={`${lightboxItem.source}:${lightboxItem.id}`}
+                      item={lightboxItem}
+                      disabled={savingDetail || unsavedMetadata}
+                      onReplaced={async () => {
+                        setLightboxItem(null);
+                        await Promise.all([
+                          invalidate(),
+                          qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() }),
+                        ]);
+                      }}
+                    />
+                  )}
+                  {unsavedMetadata && <p className="text-xs text-muted-foreground">Save your title and tag edits before replacing the file.</p>}
+                  {isImage && lightboxItem.source === "media" && !!access?.isEditorOrAbove && (() => {
+                    const titleChanged = titleDraft.trim() !== (lightboxItem.altText ?? "");
+                    const tagsChanged =
+                      tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+                    const dirty = titleChanged || tagsChanged;
+                    return (
+                      <div className="space-y-2 rounded-md border border-border p-3">
+                        <div className="flex items-center gap-2">
+                          <label
+                            htmlFor="asset-lightbox-title"
+                            className="text-xs font-medium text-muted-foreground w-12"
+                          >
+                            Title
+                          </label>
+                          <Input
+                            id="asset-lightbox-title"
+                            value={titleDraft}
+                            onChange={(e) => setTitleDraft(e.target.value)}
+                            placeholder="Describe the image (also used as alt text)"
+                            className="h-8 text-sm"
+                            data-testid="input-asset-lightbox-title"
+                          />
+                          {isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-amber-500">
+                              <AlertTriangle className="h-3 w-3" /> Needs a title
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <span className="text-xs font-medium text-muted-foreground w-12 pt-1.5">Tags</span>
+                          <div className="flex-1">
+                            <MediaTagEditor
+                              tags={tagsDraft}
+                              onChange={setTagsDraft}
+                              testIdPrefix="asset-lightbox-tag"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <SuggestTitleTagsButton
+                            mediaId={lightboxItem.id}
+                            disabled={savingDetail}
+                            onSuggestion={({ title, tags }, id) => {
+                              if (lightboxIdRef.current !== id) return;
+                              setTitleDraft(title);
+                              if (tags.length) setTagsDraft(tags);
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            disabled={!dirty || !titleDraft.trim() || savingDetail}
+                            onClick={handleSaveLightbox}
+                            data-testid="button-asset-lightbox-save"
+                          >
+                            {savingDetail && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
+                            Save changes
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="flex items-center gap-2">
                     <Input
                       readOnly
@@ -493,6 +634,7 @@ function AssetCard({
   onCopy,
   onDelete,
   onSaveAlt,
+  onSaveTags,
   onChangeCategory,
   onPreview,
 }: {
@@ -504,6 +646,7 @@ function AssetCard({
   onCopy: () => void;
   onDelete: () => void;
   onSaveAlt: (altText: string) => Promise<void>;
+  onSaveTags: (tags: string[]) => Promise<void>;
   onChangeCategory: (categoryId: string | null) => Promise<void>;
   onPreview: () => void;
 }) {
@@ -511,7 +654,21 @@ function AssetCard({
   const isImage = (item.mime ?? "").startsWith("image/");
   const [alt, setAlt] = useState(item.altText ?? "");
   const [state, setState] = useState<SaveState>("idle");
-  const altNeedsReview = isImage && isPlaceholderAlt(alt);
+  const altNeedsReview = isImage && isPlaceholderTitle({ altText: alt, originalName: item.originalName });
+  const name = displayName(item);
+  // Pick up titles saved elsewhere (detail view, AI bulk run).
+  useEffect(() => {
+    setAlt(item.altText ?? "");
+  }, [item.altText]);
+  const [tags, setTags] = useState<string[]>(item.tags ?? []);
+  useEffect(() => {
+    setTags(item.tags ?? []);
+  }, [item.tags]);
+  const saveTags = (next: string[]) => {
+    const prev = tags;
+    setTags(next);
+    onSaveTags(next).catch(() => setTags(prev));
+  };
 
   const currentCategoryId =
     item.categoryId ?? categories.find((c) => c.slug === item.categorySlug)?.id ?? null;
@@ -539,23 +696,9 @@ function AssetCard({
         onClick={onPreview}
       >
         {isImage ? (
-          <img
-            src={thumbUrl}
-            alt={item.altText ?? ""}
-            className="h-full w-full object-cover"
-            loading="lazy"
-            decoding="async"
-          />
+          <MediaImageThumb src={thumbUrl} name={name} />
         ) : (
-          <div className="flex flex-col items-center justify-center gap-1.5 p-2 text-center text-muted-foreground">
-            <FileText className="h-8 w-8" />
-            <div className="text-[10px] break-all leading-tight">
-              {item.originalName ?? item.storageKey.split("/").pop()}
-            </div>
-            {item.byteSize != null && (
-              <div className="text-[10px]">{formatBytes(item.byteSize)}</div>
-            )}
-          </div>
+          <MediaFileThumb name={name} mime={item.mime} originalName={item.originalName} />
         )}
         <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <ZoomIn className="h-6 w-6 text-white drop-shadow" />
@@ -570,13 +713,16 @@ function AssetCard({
           <Badge
             variant="outline"
             className="absolute top-1.5 right-1.5 bg-amber-500/15 border-amber-500/40 text-amber-300 backdrop-blur text-[9px] px-1 py-0"
-            title="Alt text is a placeholder. Rewrite it as a meaningful description for screen readers."
+            title="Needs a title. Rewrite it as a meaningful description for screen readers."
           >
             <AlertTriangle className="h-2.5 w-2.5" />
           </Badge>
         )}
       </div>
       <div className="p-1.5 space-y-1">
+        <div className="truncate text-[11px] font-medium leading-tight" title={name}>
+          {name}
+        </div>
         <div className="relative">
           <Input
             value={alt}
@@ -585,7 +731,7 @@ function AssetCard({
               if (state === "saved") setState("idle");
             }}
             onBlur={handleBlur}
-            placeholder="Alt text"
+            placeholder="Title / alt text"
             className="h-7 text-[11px] pr-6"
             disabled={!canEdit}
             data-testid={`asset-alt-${item.source}-${item.id}`}
@@ -600,6 +746,15 @@ function AssetCard({
             {state === "saved" && <Check className="h-3 w-3 text-green-600" />}
           </div>
         </div>
+        {item.source === "media" ? (
+          <MediaTagEditor
+            tags={tags}
+            onChange={saveTags}
+            disabled={!canEdit}
+            compact
+            testIdPrefix={`asset-tag-${item.id}`}
+          />
+        ) : null}
         <Select
           value={currentCategoryId ?? NONE_CATEGORY}
           onValueChange={(v) =>

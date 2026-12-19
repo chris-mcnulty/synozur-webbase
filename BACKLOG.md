@@ -16,8 +16,9 @@ Follow-up items, in recommended order:
    (`site-settings.tsx`, `seo.tsx`, `collateral-edit.tsx`, `video-edit.tsx`,
    `white-paper-edit.tsx`, `workshop-edit.tsx`, `people/event-form.tsx`) now
    import `MediaPickerModal` and persist `*MediaId` UUID columns. Legacy
-   `AssetLibraryModal` is no longer imported by admin pages; remaining
-   callers are scripts/backfills referenced in step 3 below.
+   `AssetLibraryModal` has since been deleted (plus its client-only
+   `api.listAssets/createAsset/deleteAsset` helpers); the server `/assets`
+   routes remain for the Asset Library page and backfill scripts.
 
 2. **Change `events.image_asset_id` (integer) to `events.image_media_id`
    (uuid).** No FK constraint exists today on `image_asset_id`; the migration

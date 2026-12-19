@@ -8,7 +8,7 @@ export default function Privacy() {
         description="How The Synozur Alliance collects, uses, and protects personal information, including cookies and analytics used on synozur.com."
       />
 
-      <section className="bg-[#0B0B1A] py-20">
+      <section className="bg-[#0B0B1A] pt-28 pb-20">
         <div className="container mx-auto px-4 max-w-4xl">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-white mb-4">
             Privacy Policy

@@ -19,7 +19,7 @@
 // explicitly asks for it.
 
 import { isNotNull } from "drizzle-orm";
-import { db, mediaTable, pool } from "@workspace/db";
+import { db, mediaTable, assetsTable, pool } from "@workspace/db";
 import { speFileStorage } from "./fileStorage";
 import type { SpeFileItem } from "./graphClient";
 
@@ -64,6 +64,11 @@ async function loadKnownSpeFileIds(): Promise<Set<string>> {
   const set = new Set<string>();
   for (const r of rows) {
     if (r.speFileId) set.add(r.speFileId);
+  }
+  const legacyAssets = await db.select({ speFileId: assetsTable.speFileId })
+    .from(assetsTable).where(isNotNull(assetsTable.speFileId));
+  for (const row of legacyAssets) {
+    if (row.speFileId) set.add(row.speFileId);
   }
   // Chapter files deliberately have no media rows. Include their private
   // registry or a media-only scan would incorrectly delete valid narration.

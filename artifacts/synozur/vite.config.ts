@@ -1,3 +1,4 @@
+import { buyerRoute, withInitialPage } from "../../lib/public-pages/index.mjs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -51,9 +52,63 @@ const proxyConfig = apiProxyTarget
     }
   : undefined;
 
+// Mirror the two canonical case-study 301 redirects in `vite dev` so direct
+// HTTP requests and browser refreshes in preview match production `server.mjs`.
+const DEV_CASE_STUDY_REDIRECTS: Record<string, string> = {
+  "/case-studies/energy-company-reinvents-employee-expereince-and-effectiveness":
+    "/case-studies/energy-company-reinvents-employee-experience-and-effectiveness",
+  "/case-studies/ai-&-governance-acceleration-for-private-equity":
+    "/case-studies/ai-and-governance-acceleration-for-private-equity",
+};
+
+function devCaseStudyRedirectsPlugin() {
+  return {
+    name: "dev-case-study-redirects",
+    configureServer(server: { middlewares: { use: (fn: (req: { url?: string; method?: string }, res: { statusCode: number; setHeader: (k: string, v: string) => void; end: () => void }, next: () => void) => void) => void } }) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url || (req.method && req.method !== "GET" && req.method !== "HEAD")) {
+          return next();
+        }
+        const qIndex = req.url.indexOf("?");
+        const rawPath = qIndex >= 0 ? req.url.slice(0, qIndex) : req.url;
+        const qs = qIndex >= 0 ? req.url.slice(qIndex) : "";
+        let decodedPath = rawPath;
+        try {
+          decodedPath = decodeURIComponent(rawPath);
+        } catch {
+          decodedPath = rawPath;
+        }
+        const normalized = (decodedPath.replace(/\/+$/, "") || "/").toLowerCase();
+        const target = DEV_CASE_STUDY_REDIRECTS[normalized];
+        if (target && target !== normalized) {
+          res.statusCode = 301;
+          res.setHeader("Location", target + qs);
+          res.end();
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: basePath,
   plugins: [
+    devCaseStudyRedirectsPlugin(),
+    {
+      name: "public-summary",
+      apply: "serve",
+      async transformIndexHtml(shell, context) {
+        const path = context.originalUrl?.split("?")[0] ?? context.path;
+        if (!buyerRoute(path)) return shell;
+        try {
+          const res = await fetch(`http://127.0.0.1:8080/api/seo/page?path=${encodeURIComponent(path)}`, {signal:AbortSignal.timeout(4000)});
+          if (res.ok) return withInitialPage(shell, await res.text());
+        } catch { /* Vite must still boot without the API during development. */ }
+        return shell;
+      },
+    },
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),

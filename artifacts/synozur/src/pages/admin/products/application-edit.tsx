@@ -38,6 +38,7 @@ import {
   type ServiceWithSolutions,
 } from "@/lib/api";
 import type { MediaItem } from "@workspace/api-client-react";
+import { TopicCollectionsCard } from "@/components/admin/TopicCollectionsCard";
 
 interface Props {
   id?: string;
@@ -668,6 +669,7 @@ export default function ApplicationEdit({ id }: Props) {
 
         {/* Sidebar */}
         <aside className="space-y-4">
+          <TopicCollectionsCard kind="application" refId={id} />
           <Card className="p-4 space-y-3">
             <Label className="text-sm font-medium">Publish status</Label>
             <Select

@@ -1,3 +1,4 @@
+import { useBuyerAnchor } from "@/hooks/use-buyer-anchor";
 import { Link } from "wouter";
 import { motion } from "framer-motion";
 import {
@@ -65,7 +66,7 @@ const PROOF_STACK: ProofCase[] = [
     image: SKY.people,
   },
   {
-    slug: "ai-&-governance-acceleration-for-private-equity",
+    slug: "ai-and-governance-acceleration-for-private-equity",
     archetype: "AI → Strategic clarity",
     client: "Private Equity Firm",
     metric: { value: "Speed + control", label: "Governed AI across the portfolio" },
@@ -163,7 +164,7 @@ const STUDIES = [
     headline: "$0.6M–$1.3M cost savings + revenue enablement",
   },
   {
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
     client: "North American Energy Company",
     industry: "Energy",
     tag: "Employee Effectiveness",
@@ -212,7 +213,7 @@ const QUOTES = [
       { value: "$2.0M–$6.0M", label: "Annual productivity gains" },
       { value: "12,000+", label: "Employees reached" },
     ],
-    slug: "energy-company-reinvents-employee-expereince-and-effectiveness",
+    slug: "energy-company-reinvents-employee-experience-and-effectiveness",
   },
   {
     text: "The team finally had a shared way to plan, measure, and adjust together — instead of reinventing the playbook every quarter.",
@@ -366,6 +367,7 @@ function ProofPanel({ c, index }: { c: ProofCase; index: number }) {
 }
 
 export default function Proof() {
+  useBuyerAnchor();
   return (
     <div className="w-full overflow-x-hidden selection:bg-primary/30">
       <Meta
@@ -456,7 +458,7 @@ export default function Proof() {
       </section>
 
       {/* 3. The Proof Stack — anchor cases in Before / After / Impact form */}
-      <section id="proof-stack" className="py-24 bg-background">
+      <section data-buyer-anchor tabIndex={-1} id="proof-stack" className="py-24 bg-background">
         <div className="container mx-auto px-4 md:px-6">
           <div className="max-w-3xl mb-12">
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">The Proof Stack</p>
@@ -597,7 +599,7 @@ export default function Proof() {
       </section>
 
       {/* 6. CTA band over sky image */}
-      <section id="contact" className="relative overflow-hidden border-t border-border py-28">
+      <section data-buyer-anchor tabIndex={-1} id="contact" className="relative overflow-hidden border-t border-border py-28">
         <div className="absolute inset-0 z-0">
           <img src={SKY.people} alt="" className="w-full h-full object-cover opacity-30" />
           <div className="absolute inset-0 bg-background/80" />

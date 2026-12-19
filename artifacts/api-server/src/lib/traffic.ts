@@ -48,6 +48,7 @@ const SOCIAL_BOT_SIGNATURES: Array<{ match: RegExp; name: string; category: "soc
   { match: /TelegramBot/i, name: "TelegramBot", category: "social" },
   { match: /WhatsApp/i, name: "WhatsApp", category: "social" },
   { match: /SkypeUriPreview/i, name: "SkypeUriPreview", category: "social" },
+  { match: /MicrosoftPreview/i, name: "MicrosoftPreview", category: "social" },
   { match: /Pinterest/i, name: "Pinterest", category: "social" },
   { match: /redditbot/i, name: "redditbot", category: "social" },
 ];

@@ -1,0 +1,61 @@
+19 December 2026 — path, client, status, MIME, redirect count, H1 (blank for shell), body destinations, title, canonical (blank for shell), body character count from after <body.
+
+Live GET baseline
+/ GPTBot 200 text/html; charset=utf-8 0 The Synozur Alliance ['contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 6359
+/ Googlebot 200 text/html; charset=utf-8 0 The Synozur Alliance ['contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 6359
+/ HubSpot/1 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/ Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/ NovelReader 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/ curl/8 200 text/html; charset=utf-8 0 The Synozur Alliance ['contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 6359
+/ python-requests/2 200 text/html; charset=utf-8 0 The Synozur Alliance ['contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 6359
+/book GPTBot 200 text/html; charset=utf-8 0 Book the Conversation — The Synozur Alliance ['contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1022
+/book Googlebot 200 text/html; charset=utf-8 0 Book the Conversation — The Synozur Alliance ['contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1022
+/book HubSpot/1 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/book Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/book NovelReader 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/book curl/8 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/book python-requests/2 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/contact GPTBot 200 text/html; charset=utf-8 0 Contact | The Synozur Alliance ['contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 898
+/contact Googlebot 200 text/html; charset=utf-8 0 Contact | The Synozur Alliance ['contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 898
+/contact HubSpot/1 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/contact Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/contact NovelReader 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/contact curl/8 200 text/html; charset=utf-8 0 Contact | The Synozur Alliance ['contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 898
+/contact python-requests/2 200 text/html; charset=utf-8 0 Contact | The Synozur Alliance ['contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 898
+/sprint GPTBot 200 text/html; charset=utf-8 0 The AI & North Star Sprint — The Synozur Alliance ['contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 1004
+/sprint Googlebot 200 text/html; charset=utf-8 0 The AI & North Star Sprint — The Synozur Alliance ['contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 1004
+/sprint HubSpot/1 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/sprint Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/sprint NovelReader 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/sprint curl/8 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+/sprint python-requests/2 200 text/html; charset=utf-8 0  [] Transform Your Business with The Synozur Alliance | Strategic Advisory Services  77
+
+Built fixture GETs
+/ GPTBot 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ Googlebot 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ HubSpot/1 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ NovelReader 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ curl/8 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/ python-requests/2 200 text/html; charset=utf-8 0 Become AI-first — before disruption decides for you. ['book', 'contact'] AI-First Operating Model for CEOs & Boards | Synozur Alliance https://www.synozur.com/ 2591
+/book GPTBot 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book Googlebot 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book HubSpot/1 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book NovelReader 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book curl/8 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/book python-requests/2 200 text/html; charset=utf-8 0 Schedule the conversation. ['book', 'contact'] Book the Conversation — The Synozur Alliance https://www.synozur.com/book 1868
+/contact GPTBot 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact Googlebot 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact HubSpot/1 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact NovelReader 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact curl/8 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/contact python-requests/2 200 text/html; charset=utf-8 0 Start the conversation. ['book', 'contact'] Contact | The Synozur Alliance https://www.synozur.com/contact 1620
+/sprint GPTBot 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint Googlebot 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint HubSpot/1 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint Mozilla/5.0 Chrome/130 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint NovelReader 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint curl/8 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439
+/sprint python-requests/2 200 text/html; charset=utf-8 0 The problem isn't how fast you're moving. It's that your leadership team isn't aligned on what matters most. ['book', 'contact'] The AI & North Star Sprint — The Synozur Alliance https://www.synozur.com/sprint 6439

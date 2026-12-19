@@ -1,3 +1,9 @@
+import {
+  buyerRoute,
+  withInitialPage,
+} from "../../../../lib/public-pages/index.mjs";
+import { buildAgentPageHtml } from "../lib/agentRenderer";
+import { readFile } from "node:fs/promises";
 /**
  * SPA fallback middleware for social-bot-intercepted content paths.
  *
@@ -28,10 +34,23 @@ const INDEX_HTML = resolve(SPA_DIST, "index.html");
 
 export function spaFallbackMiddleware(): RequestHandler {
   if (process.env["NODE_ENV"] === "production") {
-    return (_req, res, next) => {
+    return async (req, res, next) => {
       if (!existsSync(INDEX_HTML)) return next();
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache");
+      if (buyerRoute(req.path)) {
+        res.setHeader("Cache-Control", "no-store");
+        try {
+          const [shell, page] = await Promise.all([
+            readFile(INDEX_HTML, "utf8"),
+            buildAgentPageHtml(req.path),
+          ]);
+          res.send(withInitialPage(shell, page));
+          return;
+        } catch {
+          req.log?.warn("Public summary unavailable");
+        }
+      }
       createReadStream(INDEX_HTML).pipe(res);
     };
   }
@@ -54,7 +73,10 @@ export function spaFallbackMiddleware(): RequestHandler {
       },
     );
     proxyReq.on("error", (err) => {
-      req.log?.warn?.({ err }, "spaFallback: proxy to Vite failed — passing through");
+      req.log?.warn?.(
+        { err },
+        "spaFallback: proxy to Vite failed — passing through",
+      );
       next();
     });
     if (req.readable) {

@@ -5,6 +5,167 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type EnquiryInputInquiryType =
+  (typeof EnquiryInputInquiryType)[keyof typeof EnquiryInputInquiryType];
+
+export const EnquiryInputInquiryType = {
+  general: "general",
+  consulting: "consulting",
+  partnership: "partnership",
+  "software-support": "software-support",
+} as const;
+
+export interface EnquiryInput {
+  /**
+   * @minLength 2
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * @minLength 2
+   * @maxLength 200
+   */
+  company: string;
+  /**
+   * @minLength 3
+   * @maxLength 320
+   */
+  email: string;
+  /**
+   * @minLength 10
+   * @maxLength 4970
+   */
+  message: string;
+  inquiryType: EnquiryInputInquiryType;
+}
+
+export type EnquiryDraftStatus =
+  (typeof EnquiryDraftStatus)[keyof typeof EnquiryDraftStatus];
+
+export const EnquiryDraftStatus = {
+  draft: "draft",
+} as const;
+
+export interface EnquiryDraft {
+  status: EnquiryDraftStatus;
+  expiresAt: string;
+  reviewUrl: string;
+}
+
+export interface LibraryAssetUsageItem {
+  kind: string;
+  id: string;
+  title: string;
+  /** @nullable */
+  path: string | null;
+  /** @nullable */
+  status: string | null;
+  fields: string[];
+}
+
+export interface LibraryAssetUsage {
+  items: LibraryAssetUsageItem[];
+  total: number;
+  warnings: string[];
+}
+
+export interface RuntimeMetricDay {
+  day: string;
+  samples: number;
+  instances: number;
+  rssP95: number;
+  rssMax: number;
+  heapMax: number;
+  cacheMax: number;
+  /** @nullable */
+  containerMax: number | null;
+  /** @nullable */
+  limitMin: number | null;
+  /** @nullable */
+  utilizationMax: number | null;
+  hits: number;
+  misses: number;
+  evictions: number;
+  failures: number;
+  coalesced: number;
+  rejected: number;
+}
+
+export type RuntimeStatusLevel =
+  (typeof RuntimeStatusLevel)[keyof typeof RuntimeStatusLevel];
+
+export const RuntimeStatusLevel = {
+  ok: "ok",
+  unknown: "unknown",
+  warning: "warning",
+  critical: "critical",
+} as const;
+
+export type RuntimeAlertKind =
+  (typeof RuntimeAlertKind)[keyof typeof RuntimeAlertKind];
+
+export const RuntimeAlertKind = {
+  no_samples: "no_samples",
+  stale_samples: "stale_samples",
+  sampler_failing: "sampler_failing",
+  sustained_pressure: "sustained_pressure",
+  limit_unknown: "limit_unknown",
+  sampling_gap: "sampling_gap",
+  restart: "restart",
+} as const;
+
+export type RuntimeAlertSeverity =
+  (typeof RuntimeAlertSeverity)[keyof typeof RuntimeAlertSeverity];
+
+export const RuntimeAlertSeverity = {
+  info: "info",
+  warning: "warning",
+  critical: "critical",
+} as const;
+
+export interface RuntimeAlert {
+  kind: RuntimeAlertKind;
+  severity: RuntimeAlertSeverity;
+  /** @nullable */
+  instance: string | null;
+  /** @nullable */
+  since: string | null;
+  message: string;
+}
+
+export type RuntimeStatusThresholds = {
+  warnPercent: number;
+  criticalPercent: number;
+  consecutiveSamples: number;
+  intervalMinutes: number;
+  continuityMinutes: number;
+  staleAfterMinutes: number;
+  stoppedAfterMinutes: number;
+  lookbackHours: number;
+};
+
+/**
+ * Current alert evaluation over the last 24 hours of samples. In-app only; no external messages are sent.
+ */
+export interface RuntimeStatus {
+  level: RuntimeStatusLevel;
+  evaluatedAt: string;
+  /** @nullable */
+  latestSampleAt: string | null;
+  /** @nullable */
+  latestSampleAgeMinutes: number | null;
+  currentProcesses: number;
+  processesSeen: number;
+  thresholds: RuntimeStatusThresholds;
+  alerts: RuntimeAlert[];
+}
+
+export interface RuntimeMetrics {
+  days: number;
+  rows: RuntimeMetricDay[];
+  status: RuntimeStatus;
+}
+
 export interface OrionTrafficDateCount {
   date: string;
   count: number;
@@ -972,6 +1133,8 @@ export interface MediaItem {
    */
   altText: string;
   originalName?: string | null;
+  /** Editor labels used to find the item in the media picker. */
+  tags?: string[];
   categoryId?: string | null;
   uploadedBy?: string | null;
   createdAt: string;
@@ -999,10 +1162,20 @@ export interface RegisterMediaBody {
    */
   altText: string;
   originalName?: string | null;
+  /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
   categoryId?: string | null;
 }
 
 export interface UpdateMediaBody {
+  /**
+   * Editor labels. Trimmed and de-duplicated (case-insensitive) by the server. On update, the list replaces the stored tags.
+   * @maxItems 30
+   */
+  tags?: string[];
   /**
    * When provided must be a non-empty string. Omit to leave the existing alt text unchanged.
    * @minLength 1
@@ -1013,6 +1186,54 @@ export interface UpdateMediaBody {
   height?: number | null;
   originalName?: string | null;
   categoryId?: string | null;
+}
+
+export interface MediaAiSuggestStatus {
+  configured: boolean;
+  provider: string;
+  message?: string | null;
+}
+
+export interface MediaAiSuggestion {
+  title: string;
+  tags: string[];
+}
+
+export interface MediaAiSuggestCandidates {
+  ids: string[];
+  total: number;
+}
+
+export interface BulkSuggestMediaBody {
+  /**
+   * @minItems 1
+   * @maxItems 25
+   */
+  ids: string[];
+}
+
+export type BulkSuggestMediaItemResultOutcome =
+  (typeof BulkSuggestMediaItemResultOutcome)[keyof typeof BulkSuggestMediaItemResultOutcome];
+
+export const BulkSuggestMediaItemResultOutcome = {
+  updated: "updated",
+  skipped: "skipped",
+  failed: "failed",
+} as const;
+
+export interface BulkSuggestMediaItemResult {
+  id: string;
+  outcome: BulkSuggestMediaItemResultOutcome;
+  reason?: string;
+  title?: string;
+  tags?: string[];
+}
+
+export interface BulkSuggestMediaResponse {
+  updated: number;
+  skipped: number;
+  failed: number;
+  results: BulkSuggestMediaItemResult[];
 }
 
 export interface BulkSetMediaCategoryBody {
@@ -1079,7 +1300,12 @@ export const LibraryAssetItemSource = {
   media: "media",
 } as const;
 
+/**
+ * Unified library asset. File replacement retains identity and updates replacedAt.
+ */
 export interface LibraryAssetItem {
+  /** @nullable */
+  replacedAt?: string | null;
   source: LibraryAssetItemSource;
   id: string;
   storageKey: string;
@@ -1090,6 +1316,8 @@ export interface LibraryAssetItem {
   height?: number | null;
   altText?: string | null;
   originalName?: string | null;
+  /** Editor labels (media rows only; legacy assets have none). */
+  tags?: string[];
   categoryId?: string | null;
   categorySlug?: string | null;
   categoryLabel?: string | null;
@@ -4498,6 +4726,14 @@ export type NotFoundResponse = ErrorEnvelope;
  */
 export type BadRequestResponse = ErrorEnvelope;
 
+export type GetRuntimeMetricsParams = {
+  /**
+   * @minimum 1
+   * @maximum 60
+   */
+  days?: number;
+};
+
 export type GetCmsOrionTrafficParams = {
   from: string;
   to: string;
@@ -4678,6 +4914,9 @@ export type ListCmsMediaParams = {
    * @maximum 500
    */
   pageSize?: number;
+  /**
+   * Matches title (alt text), original file name or tag.
+   */
   search?: string;
   categoryId?: string;
   /**
@@ -4859,6 +5098,16 @@ export type CmsListCollateralParams = {
 };
 
 export type ListLibraryAssetsParams = {
+  /**
+   * @minimum 1
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+  kind?: ListLibraryAssetsKind;
   search?: string;
   categoryId?: string;
   source?: ListLibraryAssetsSource;
@@ -4867,6 +5116,15 @@ export type ListLibraryAssetsParams = {
    */
   uncategorized?: boolean;
 };
+
+export type ListLibraryAssetsKind =
+  (typeof ListLibraryAssetsKind)[keyof typeof ListLibraryAssetsKind];
+
+export const ListLibraryAssetsKind = {
+  image: "image",
+  document: "document",
+  video: "video",
+} as const;
 
 export type ListLibraryAssetsSource =
   (typeof ListLibraryAssetsSource)[keyof typeof ListLibraryAssetsSource];

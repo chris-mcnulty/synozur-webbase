@@ -58,6 +58,7 @@ export type HeroBlock = {
   title: string;
   subtitle?: string | null;
   theme?: "nebula" | "light" | null;
+  imageUrl?: string | null;
 };
 
 export type RichTextBlock = {
@@ -75,11 +76,25 @@ export type CardGridCard = {
   source?: string | null;
 };
 
+// "standard" (default): Code is a small mono label. "statistic": Code is a
+// large highlighted figure (e.g. "73%") with the title as its supporting line.
+export const CARD_GRID_STYLES = ["standard", "statistic"] as const;
+export type CardGridStyle = (typeof CARD_GRID_STYLES)[number];
+
 export type CardGridBlock = {
   type: "cardGrid";
   heading?: string | null;
   intro?: string | null;
+  cardStyle?: CardGridStyle | null;
   cards: CardGridCard[];
+};
+
+/** Photo reference shared by editorial blocks; focal values are 0–100 %. */
+export type LandingPageBlockImage = {
+  url: string;
+  alt: string;
+  focalX?: number | null;
+  focalY?: number | null;
 };
 
 export type CtaBlock = {
@@ -88,6 +103,72 @@ export type CtaBlock = {
   body?: string | null;
   buttons: LandingPageCTA[];
   theme?: "nebula" | "light" | null;
+  backgroundImage?: LandingPageBlockImage | null;
+};
+
+export type SplitHeroBlock = {
+  type: "splitHero";
+  eyebrow?: string | null;
+  title: string;
+  subtitle?: string | null;
+  buttons: LandingPageCTA[];
+  image: LandingPageBlockImage;
+};
+
+export type MediaTextBlock = {
+  type: "mediaText";
+  eyebrow?: string | null;
+  heading: string;
+  bodyHtml: string;
+  image: LandingPageBlockImage;
+  imageSide?: "left" | "right" | null;
+  theme?: "dark" | "light" | "tint" | null;
+  buttons?: LandingPageCTA[] | null;
+};
+
+export type DiagramStep = { title: string; description?: string | null };
+
+export type GovernanceDiagramBlock = {
+  type: "governanceDiagram";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  inputs: string[];
+  steps: DiagramStep[];
+  feedbackLabel: string;
+  guardrailsLabel?: string | null;
+  guardrails: string[];
+  caption: string;
+};
+
+export type RolesEcosystemBlock = {
+  type: "rolesEcosystem";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  centerLabel: string;
+  centerDescription?: string | null;
+  roles: DiagramStep[];
+  caption: string;
+};
+
+export type MethodJourneyStep = { code?: string | null; title: string; description?: string | null };
+
+export type MethodJourneyBlock = {
+  type: "methodJourney";
+  eyebrow?: string | null;
+  heading: string;
+  intro?: string | null;
+  steps: MethodJourneyStep[];
+  throughline?: string | null;
+  theme?: "dark" | "light" | null;
+};
+
+export type ImageDividerBlock = {
+  type: "imageDivider";
+  image: LandingPageBlockImage;
+  height?: "sm" | "md" | "lg" | null;
+  caption?: string | null;
 };
 
 export type ImageBlock = {
@@ -103,13 +184,96 @@ export type FaqBlock = {
   items: { q: string; a: string }[];
 };
 
-export type LandingPageBlock =
+export type CollectionItemKind =
+  | "post"
+  | "white_paper"
+  | "polaris_episode"
+  | "video"
+  | "case_study"
+  | "application"
+  | "model"
+  | "collateral"
+  | "external";
+export type LinkedCollectionItemKind = Exclude<CollectionItemKind, "external">;
+
+export type CollectionLayout = "list" | "gallery" | "cards";
+
+export type CollectionItem = {
+  kind: CollectionItemKind;
+  refId?: string | null;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  url?: string | null;
+  label?: string | null;
+};
+
+// Resolved, display-ready item. The public endpoint returns only visible
+// items (no visible/missing/status); the admin resolver returns all.
+export type ResolvedCollectionItem = {
+  kind: CollectionItemKind;
+  refId?: string | null;
+  title: string;
+  description: string;
+  imageUrl: string;
+  url: string;
+  external: boolean;
+  typeLabel: string;
+  visible?: boolean;
+  missing?: boolean;
+  status?: string;
+};
+
+export type CollectionBlock = {
+  type: "collection";
+  variant?: "library" | "insights";
+  viewAll?: { enabled: boolean; label?: string | null; url?: string | null } | null;
+  key: string;
+  heading?: string | null;
+  intro?: string | null;
+  layout: CollectionLayout;
+  items: CollectionItem[];
+  // Present on the public payload only.
+  resolvedItems?: ResolvedCollectionItem[];
+};
+
+export type LandingPageBlock = { hidden?: boolean } & (
   | HeroBlock
   | RichTextBlock
   | CardGridBlock
   | CtaBlock
   | ImageBlock
-  | FaqBlock;
+  | FaqBlock
+  | CollectionBlock
+  | SplitHeroBlock
+  | MediaTextBlock
+  | GovernanceDiagramBlock
+  | RolesEcosystemBlock
+  | MethodJourneyBlock
+  | ImageDividerBlock);
+
+export interface CollectionSourceSummary {
+  kind: LinkedCollectionItemKind;
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  url: string;
+  external: boolean;
+  typeLabel: string;
+  visible: boolean;
+  status: string;
+}
+
+export interface CollectionMembershipRow {
+  pageId: string;
+  pageTitle: string;
+  pageSlug: string;
+  pageStatus: string;
+  sectionKey: string;
+  sectionHeading: string;
+  member: boolean;
+}
 
 // Lifecycle mirrors the shared `artifact_status` enum used by every other
 // CMS type — same draft / scheduled / published / archived states the
@@ -231,6 +395,80 @@ export class LandingPageImportConflictError extends LandingPagesApiError {
   }
 }
 
+// Thrown when the server's release preflight finds section types or bundled
+// photos the running code release doesn't have. The message is already
+// plain-language; the lists let the UI name exactly what's missing.
+export class LandingPageImportNeedsReleaseError extends LandingPagesApiError {
+  missingBlockTypes: string[];
+  missingImages: string[];
+  missingSettings: string[];
+  constructor(
+    message: string,
+    missingBlockTypes: string[],
+    missingImages: string[],
+    missingSettings: string[] = [],
+  ) {
+    super(message, 422);
+    this.name = "LandingPageImportNeedsReleaseError";
+    this.missingBlockTypes = missingBlockTypes;
+    this.missingImages = missingImages;
+    this.missingSettings = missingSettings;
+  }
+}
+
+// Admin path (relative to the admin router base) that opens the landing
+// page editor pre-filled with the topic collection starter layout. When an
+// item is given it's pre-added to the collection section.
+export const TOPIC_COLLECTION_TEMPLATE_PARAM = "topic-collection";
+export function newTopicCollectionPath(item?: {
+  kind: LinkedCollectionItemKind;
+  refId: string;
+}): string {
+  const params = new URLSearchParams({ template: TOPIC_COLLECTION_TEMPLATE_PARAM });
+  if (item) {
+    params.set("itemKind", item.kind);
+    params.set("itemId", item.refId);
+  }
+  return `/site-config/landing-pages/new?${params.toString()}`;
+}
+
+export const topicCollectionsApi = {
+  search: (q: string, kind: LinkedCollectionItemKind | "all" = "all") => {
+    const params = new URLSearchParams({ q, kind });
+    return jsonFetch<{ items: CollectionSourceSummary[] }>(
+      url(`/cms/topic-collections/search?${params.toString()}`),
+    );
+  },
+  resolve: (items: CollectionItem[]) =>
+    jsonFetch<{ items: ResolvedCollectionItem[] }>(url("/cms/topic-collections/resolve"), {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
+  membership: (kind: string, refId: string) => {
+    const params = new URLSearchParams({ kind, refId });
+    return jsonFetch<{
+      available: boolean;
+      // Normalized reference to use as a collection item (events and
+      // workshops map to their Library entry). Present when available.
+      ref?: { kind: LinkedCollectionItemKind; refId: string };
+      items: CollectionMembershipRow[];
+    }>(
+      url(`/cms/topic-collections/membership?${params.toString()}`),
+    );
+  },
+  setMembership: (body: {
+    kind: string;
+    refId: string;
+    pageId: string;
+    sectionKey: string;
+    member: boolean;
+  }) =>
+    jsonFetch<{ items: CollectionMembershipRow[] }>(url("/cms/topic-collections/membership"), {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+};
+
 export const landingPagesApi = {
   getPublic: (slug: string) =>
     jsonFetch<LandingPageDto>(url(`/landing-pages/${encodeURIComponent(slug)}`)),
@@ -305,6 +543,16 @@ export const landingPagesApi = {
       throw new LandingPageImportConflictError(
         obj["existing"] as LandingPageDto,
         `${res.status} ${detail}`,
+      );
+    }
+    if (obj && obj["code"] === "NEEDS_NEWER_RELEASE") {
+      const strings = (v: unknown) =>
+        Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+      throw new LandingPageImportNeedsReleaseError(
+        detail,
+        strings(obj["missingBlockTypes"]),
+        strings(obj["missingImages"]),
+        strings(obj["missingSettings"]),
       );
     }
     throw new LandingPagesApiError(`${res.status} ${detail}`, res.status);

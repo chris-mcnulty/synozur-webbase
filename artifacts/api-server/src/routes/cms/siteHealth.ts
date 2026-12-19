@@ -10,8 +10,15 @@ import {
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../../middlewares/auth";
 import { summariseTokenUsage } from "../../lib/aiChatSession";
+import { runtimeHistory } from "../../lib/runtimeMetrics";
 
 const router: IRouter = Router();
+router.get("/cms/runtime-metrics", requireAuth, requireRole("admin", "editor"), async (req, res) => {
+  const parsed = z.coerce.number().int().min(1).max(60).default(30).safeParse(req.query.days);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid days" }); return; }
+  res.setHeader("Cache-Control", "no-store");
+  res.json(await runtimeHistory(parsed.data));
+});
 
 const Query = z.object({
   windowDays: z.coerce.number().int().min(1).max(90).default(7),
@@ -195,25 +202,38 @@ router.get(
       .where(sql`${aiChatTokenUsageTable.utcDay} >= (current_date - ${windowDays}::int)`)
       .orderBy(desc(aiChatTokenUsageTable.utcDay));
 
-    // Per-million-token USD rates. Anthropic's 5-minute ephemeral
-    // pricing model is uniform across the supported families: cache
-    // writes are billed at 1.25x of the standard input rate and cache
-    // reads at 0.1x. We keep a small per-model rate table here so the
-    // savings figures on Site Health are model-aware; falling back to
-    // the Sonnet rate for unknown ids keeps the dashboard sane through
-    // an SDK upgrade that introduces a new model name.
+    // Per-million-token USD list rates (Global Standard), keyed by model /
+    // deployment name. Usage rows record the deployment that answered
+    // (e.g. claude-sonnet-5, gpt-6.2-sol-1), so lookup is exact id first,
+    // then the longest rate key the id starts with (so a "-1" deployment
+    // suffix or a point release still finds its family), then the older
+    // family-prefix rule, then the Sonnet fallback. cacheWrite / cacheRead
+    // are explicit where the published rate is not the 1.25x / 0.1x default
+    // (Opus 5.5 and GPT-6.2 cached input bill at 0.05x).
     const RATES_PER_MTOK: Record<
       string,
-      { input: number; output: number }
+      { input: number; output: number; cacheWrite?: number; cacheRead?: number }
     > = {
+      // Current Microsoft Foundry deployments (Dec 2026 list prices).
+      "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+      "claude-sonnet-5": { input: 2, output: 10 },
+      "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+      "gpt-6.2-sol": { input: 2, output: 10, cacheWrite: 0, cacheRead: 0.1 },
+      "gpt-6.2-astra": { input: 8, output: 40, cacheWrite: 0, cacheRead: 0.4 },
+      "gpt-6-luna": { input: 0.1, output: 0.5, cacheWrite: 0, cacheRead: 0.01 },
+      // Older models still present in historical rollup rows.
       "claude-sonnet-4-6": { input: 3, output: 15 },
       "claude-sonnet-4-5": { input: 3, output: 15 },
       "claude-haiku-4-5": { input: 1, output: 5 },
-      "claude-opus-4-5": { input: 15, output: 75 },
+      "claude-opus-4-7": { input: 5, output: 25 },
+      "claude-opus-4-5": { input: 5, output: 25 },
     };
     const FALLBACK_RATE = { input: 3, output: 15 };
     const CACHE_WRITE_MULT = 1.25;
     const CACHE_READ_MULT = 0.1;
+    const RATE_KEYS_LONGEST_FIRST = Object.keys(RATES_PER_MTOK).sort(
+      (a, b) => b.length - a.length,
+    );
 
     const aiCacheDaily = aiCacheRows.map((r) => {
       const inputBillable = r.inputTokens + r.cacheCreationInputTokens;
@@ -224,13 +244,11 @@ router.get(
       const requestHitRate =
         r.requestCount > 0 ? r.warmRequestCount / r.requestCount : 0;
 
-      // Pick the rate by exact id, then by family-prefix so an upgrade
-      // to claude-sonnet-4-7 still gets Sonnet pricing instead of the
-      // fallback. Family prefix is derived from the first two dash-
-      // separated chunks (e.g. "claude-sonnet").
-      const family = r.model.split("-").slice(0, 2).join("-");
+      const id = r.model.toLowerCase();
+      const family = id.split("-").slice(0, 2).join("-");
       const rate =
-        RATES_PER_MTOK[r.model] ??
+        RATES_PER_MTOK[id] ??
+        RATES_PER_MTOK[RATE_KEYS_LONGEST_FIRST.find((k) => id.startsWith(k)) ?? ""] ??
         Object.entries(RATES_PER_MTOK).find(([k]) =>
           k.startsWith(family + "-"),
         )?.[1] ??
@@ -252,10 +270,18 @@ router.get(
       // produce a slightly NEGATIVE savings number — that's fine and
       // the dashboard makes it visible so editors can see the warm-up
       // period before the savings curve hits its asymptote.
+      const cacheWritePerToken =
+        rate.cacheWrite !== undefined
+          ? rate.cacheWrite / 1_000_000
+          : inputRatePerToken * CACHE_WRITE_MULT;
+      const cacheReadPerToken =
+        rate.cacheRead !== undefined
+          ? rate.cacheRead / 1_000_000
+          : inputRatePerToken * CACHE_READ_MULT;
       const actualCost =
         r.inputTokens * inputRatePerToken +
-        r.cacheCreationInputTokens * inputRatePerToken * CACHE_WRITE_MULT +
-        r.cacheReadInputTokens * inputRatePerToken * CACHE_READ_MULT +
+        r.cacheCreationInputTokens * cacheWritePerToken +
+        r.cacheReadInputTokens * cacheReadPerToken +
         r.outputTokens * outputRatePerToken;
 
       // drizzle's `date` column returns a string in YYYY-MM-DD form on

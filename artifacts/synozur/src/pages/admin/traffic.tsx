@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Download, Check, ChevronDown, Orbit } from "lucide-react";
+import { Bot, Download, Check, ChevronDown, Orbit, Search, X } from "lucide-react";
 import { ResponsiveContainer, Tooltip, PieChart, Pie, Cell } from "recharts";
 import { OrionTrafficPanel } from "@/components/admin/OrionTrafficPanel";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { useAdminAccess } from "@/components/admin/AdminGate";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuLabel,
@@ -51,6 +52,12 @@ export default function AdminTraffic() {
   const [includeBots, setIncludeBots] = useState<"false" | "true" | "only">("false");
   const [pageType, setPageType] = useState<string>("");
   const [device, setDevice] = useState<string>("");
+  const [pathInput, setPathInput] = useState<string>(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("path") ?? "",
+  );
+  const [activePath, setActivePath] = useState<string>(() =>
+    typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("path") ?? "").trim(),
+  );
   const [detailOpen, setDetailOpen] = useState(false);
   const [location, setLocation] = useLocation();
   const [selection, setSelection] = useState<string[]>(() =>
@@ -58,16 +65,33 @@ export default function AdminTraffic() {
   );
 
   useEffect(() => {
+    const trimmed = pathInput.trim();
+    if (trimmed === activePath) return;
+    const t = window.setTimeout(() => setActivePath(trimmed), 300);
+    return () => window.clearTimeout(t);
+  }, [pathInput, activePath]);
+
+  const applyPath = (next: string) => {
+    const trimmed = next.trim();
+    setPathInput(trimmed);
+    setActivePath(trimmed);
+  };
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const ser = serializeSelection(selection);
     if (ser === null) params.delete("properties");
     else params.set("properties", ser);
+    const trimmedPath = activePath.trim();
+    if (!trimmedPath) params.delete("path");
+    else params.set("path", trimmedPath);
     const qs = params.toString();
     const basePath = location.split("?")[0]!;
     const next = qs ? `${basePath}?${qs}` : basePath;
-    if (next !== location) setLocation(next, { replace: true });
-  }, [selection, location, setLocation]);
+    const current = `${basePath}${window.location.search}`;
+    if (next !== current) setLocation(next, { replace: true });
+  }, [selection, activePath, location, setLocation]);
 
   const enabled = !!access?.isEditorOrAbove;
   const propsListQ = useQuery({
@@ -98,10 +122,11 @@ export default function AdminTraffic() {
       to: win.to,
       includeBots,
       pageType: pageType || undefined,
+      path: activePath.trim() || undefined,
       device: (device as TrafficFilters["device"]) || undefined,
       propertySlugs: sel.localSlugs,
     }),
-    [win, includeBots, pageType, device, sel.localSlugs],
+    [win, includeBots, pageType, activePath, device, sel.localSlugs],
   );
   // Local queries never run for an Orion-only selection, and All waits for the
   // property list so it always sends explicit local slugs.
@@ -269,6 +294,7 @@ export default function AdminTraffic() {
                   <SelectContent>
                     <SelectItem value="__all">All pages</SelectItem>
                     <SelectItem value="home">Home</SelectItem>
+                    <SelectItem value="landing-page">Landing page</SelectItem>
                     <SelectItem value="insights">Insights list</SelectItem>
                     <SelectItem value="insight-detail">Insights post</SelectItem>
                     <SelectItem value="service-detail">Service detail</SelectItem>
@@ -280,6 +306,37 @@ export default function AdminTraffic() {
                     <SelectItem value="polaris">Polaris</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="min-w-[220px] flex-1 max-w-[320px]">
+                <div className="text-xs text-muted-foreground mb-1">Page path{localOnlyHint}</div>
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                  <Input
+                    type="text"
+                    value={pathInput}
+                    disabled={filtersDisabled}
+                    onChange={(e) => setPathInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") applyPath(pathInput);
+                      if (e.key === "Escape" && pathInput) applyPath("");
+                    }}
+                    placeholder="Filter by path (e.g. /ai-training)"
+                    aria-label="Filter by page path"
+                    className="h-8 text-xs pl-8 pr-7 font-mono"
+                    data-testid="input-path-filter"
+                  />
+                  {pathInput && !filtersDisabled && (
+                    <button
+                      type="button"
+                      onClick={() => applyPath("")}
+                      aria-label="Clear path filter"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      data-testid="button-clear-path"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Device{localOnlyHint}</div>
@@ -295,11 +352,28 @@ export default function AdminTraffic() {
                 </Select>
               </div>
             </div>
+            {activePath && !filtersDisabled && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" data-testid="banner-active-path">
+                <span className="text-muted-foreground">Active path filter:</span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-foreground">
+                  {activePath}
+                  <button
+                    type="button"
+                    onClick={() => applyPath("")}
+                    aria-label="Clear active path filter"
+                    className="text-muted-foreground hover:text-foreground"
+                    data-testid="button-clear-active-path"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              </div>
+            )}
             {sel.mode !== "local" && (
               <div className="text-xs text-muted-foreground mt-3" data-testid="text-filter-scope">
                 {sel.mode === "orion"
-                  ? "Orion-only: audience, page type and device filters do not apply to the Orion snapshot."
-                  : "Audience, page type and device filters apply to local properties only; Orion counts are unfiltered."}{" "}
+                  ? "Orion-only: audience, page type, path and device filters do not apply to the Orion snapshot."
+                  : "Audience, page type, path and device filters apply to local properties only; Orion counts are unfiltered."}{" "}
                 Window (UTC): {win.from.slice(0, 10)} to {win.to.slice(0, 10)}.
               </div>
             )}
@@ -436,7 +510,10 @@ export default function AdminTraffic() {
           {/* Two-column: Top pages + Traffic sources */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
             <Card className="p-5">
-              <div className="text-sm font-medium mb-4">Top pages</div>
+              <div className="flex items-baseline justify-between gap-2 mb-4">
+                <div className="text-sm font-medium">Top pages</div>
+                <div className="text-xs text-muted-foreground">Click a row to filter by path</div>
+              </div>
               {pagesQ.isLoading ? (
                 <div className="text-sm text-muted-foreground">Loading…</div>
               ) : (pagesQ.data?.items.length ?? 0) === 0 ? (
@@ -453,14 +530,33 @@ export default function AdminTraffic() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {pagesQ.data?.items.slice(0, 20).map((r) => (
-                        <tr key={r.path}>
-                          <td className="py-2 font-mono text-xs truncate max-w-[280px]" title={r.path}>{r.path}</td>
-                          <td className="py-2 text-right">{r.pageviews.toLocaleString()}</td>
-                          <td className="py-2 text-right">{r.sessions.toLocaleString()}</td>
-                          <td className="py-2 text-right text-muted-foreground">{formatMs(r.avgTimeOnPageMs)}</td>
-                        </tr>
-                      ))}
+                      {pagesQ.data?.items.slice(0, 20).map((r) => {
+                        const isSelected = activePath.trim().toLowerCase() === r.path.toLowerCase();
+                        return (
+                          <tr
+                            key={`${r.path}:${r.pageType ?? ""}`}
+                            onClick={() => applyPath(r.path)}
+                            className={`cursor-pointer transition-colors hover:bg-muted/50 ${isSelected ? "bg-primary/10" : ""}`}
+                            data-testid={`row-top-page-${r.path}`}
+                          >
+                            <td className="py-2 font-mono text-xs truncate max-w-[280px]" title={r.path}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  applyPath(r.path);
+                                }}
+                                className="text-left hover:underline focus:outline-none focus-visible:underline truncate max-w-full"
+                              >
+                                {r.path}
+                              </button>
+                            </td>
+                            <td className="py-2 text-right">{r.pageviews.toLocaleString()}</td>
+                            <td className="py-2 text-right">{r.sessions.toLocaleString()}</td>
+                            <td className="py-2 text-right text-muted-foreground">{formatMs(r.avgTimeOnPageMs)}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { ObjectUploader } from "@workspace/object-storage-web";
-import { Search, Upload, Check, Copy, X, Tag } from "lucide-react";
+import { Search, Upload, Check, Copy, X, Tag, AlertTriangle, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -18,15 +18,18 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  useListCmsMedia,
+  listLibraryAssets,
+  selectLegacyLibraryAsset,
   useRegisterCmsMedia,
   useListAssetCategories,
-  useBulkSetMediaCategory,
+  bulkSetMediaCategory,
+  useUpdateCmsMedia,
   getListAssetCategoriesQueryKey,
   getListCmsMediaQueryKey,
+  getListLibraryAssetsQueryKey,
 } from "@workspace/api-client-react";
 import type { MediaItem } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { resolveStoragePath, withWidth } from "@/lib/media-url";
@@ -39,6 +42,13 @@ import {
   DOCUMENT_ACCEPT_TYPES,
   VIDEO_ACCEPT_TYPES,
 } from "@/lib/asset-kind";
+import { isPlaceholderTitle, mediaDisplayName } from "@/lib/media-labels";
+import { MediaFileThumb, MediaImageThumb } from "@/components/admin/MediaThumb";
+import { MediaTagEditor } from "@/components/admin/MediaTagEditor";
+import { SuggestTitleTagsButton } from "@/components/admin/MediaAiSuggest";
+import { ReplaceAssetFile } from "@/components/admin/ReplaceAssetFile";
+import { useAdminAccess } from "@/components/admin/AdminGate";
+import { toPickerMedia, type PickerMedia } from "@/lib/picker-media";
 
 const BASE_PATH = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
 
@@ -101,13 +111,36 @@ export function MediaPickerModal({
   const [categoryFilter, setCategoryFilter] = useState<string>(FILTER_ALL);
   const [uploadCategoryId, setUploadCategoryId] = useState<string>(FILTER_NONE);
   const [picked, setPicked] = useState<string | null>(selectedId ?? null);
-  const [lightboxItem, setLightboxItem] = useState<MediaItem | null>(null);
+  const [lightboxItem, setLightboxItem] = useState<PickerMedia | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [savingLegacy, setSavingLegacy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkCategoryId, setBulkCategoryId] = useState<string>(FILTER_NONE);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  // Saved edits from the lightbox, applied over the fetched list so the grid
+  // reflects a rename / tag change immediately (before the refetch lands).
+  const [edits, setEdits] = useState<Record<string, MediaItem>>({});
+  const [titleDraft, setTitleDraft] = useState("");
+  const [tagsDraft, setTagsDraft] = useState<string[]>([]);
+  const [previewRevisions, setPreviewRevisions] = useState<Record<string, number>>({});
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Id of the image open in the detail view; AI suggestions for any other
+  // image are ignored.
+  const lightboxIdRef = useRef<string | null>(null);
+  const initialFilterApplied = useRef(false);
+  lightboxIdRef.current = lightboxItem?.id ?? null;
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { access } = useAdminAccess();
+
+  function previewUrl(item: MediaItem, width?: number) {
+    const resolved = mediaUrl(item, { width });
+    const revision = previewRevisions[item.id];
+    if (!revision || !resolved) return resolved;
+    const url = new URL(resolved, window.location.origin);
+    url.searchParams.set("v", String(revision));
+    return url.toString();
+  }
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -120,27 +153,49 @@ export function MediaPickerModal({
   });
   const categories = catsData?.items ?? [];
 
-  const initialCategoryId = categorySlug
-    ? categories.find((c) => c.slug === categorySlug)?.id
-    : undefined;
-
   const isUncategorized = categoryFilter === FILTER_UNCATEGORIZED;
   const resolvedCategoryId =
     categoryFilter === FILTER_ALL
-      ? initialCategoryId
+      ? undefined
       : categoryFilter === FILTER_NONE || isUncategorized
         ? undefined
         : categoryFilter;
 
-  const { data, isLoading, refetch } = useListCmsMedia(
-    {
-      pageSize: 500,
+  const listParams = {
+      pageSize: 100,
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
       ...(isUncategorized ? { uncategorized: true } : {}),
       ...(resolvedCategoryId ? { categoryId: resolvedCategoryId } : {}),
-    },
-    { query: { enabled: open } as never },
-  );
+      ...(kind ? { kind } : {}),
+  };
+  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: [...getListLibraryAssetsQueryKey(listParams), "picker"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => listLibraryAssets({ ...listParams, page: pageParam }),
+    getNextPageParam: (lastPage, pages) =>
+      pages.reduce((total, page) => total + page.items.length, 0) < lastPage.total ? pages.length + 1 : undefined,
+    enabled: open,
+  });
+
+  async function selectItem(item: PickerMedia) {
+    if (selecting) return;
+    setSelecting(true);
+    try {
+      const selected = item.librarySource === "asset"
+        ? await selectLegacyLibraryAsset(Number(item.libraryId))
+        : item;
+      onSelect(selected);
+      setPicked(selected.id);
+      setLightboxItem(null);
+      onClose();
+      void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+      void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+    } catch (error) {
+      toast({ title: "Could not select file", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally {
+      setSelecting(false);
+    }
+  }
 
   const register = useRegisterCmsMedia({
     mutation: {
@@ -151,8 +206,26 @@ export function MediaPickerModal({
     },
   });
 
-  const bulkMutation = useBulkSetMediaCategory({
-    mutation: {
+  const bulkMutation = useMutation({
+      mutationFn: async ({ ids, categoryId }: { ids: string[]; categoryId: string | null }) => {
+        const resolved: string[] = [];
+        // Resolve sequentially to avoid flooding the reference endpoint. A failed
+        // conversion never sends a partially resolved batch to the category API.
+        for (const id of ids) {
+          const row = id.startsWith("asset:")
+            ? await selectLegacyLibraryAsset(Number(id.slice(6)))
+            : null;
+          resolved.push(row?.id ?? id);
+          if (row) {
+            setSelectedIds(previous => {
+              const next = new Set(previous);
+              if (next.delete(id)) next.add(row.id);
+              return next;
+            });
+          }
+        }
+        return bulkSetMediaCategory({ ids: [...new Set(resolved)], categoryId });
+      },
       onSuccess: (result) => {
         toast({
           title: "Categories updated",
@@ -160,8 +233,7 @@ export function MediaPickerModal({
         });
         setSelectedIds(new Set());
         setBulkCategoryId(FILTER_NONE);
-        qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
-        refetch();
+        setEdits({});
       },
       onError: () => {
         toast({
@@ -170,11 +242,15 @@ export function MediaPickerModal({
           variant: "destructive",
         });
       },
-    },
+      onSettled: () => {
+        void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+        void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+      },
   });
 
   useEffect(() => {
     if (open) {
+      initialFilterApplied.current = false;
       setPicked(selectedId ?? null);
       setSearch("");
       setDebouncedSearch("");
@@ -183,18 +259,48 @@ export function MediaPickerModal({
       setSelectedIds(new Set());
       setBulkCategoryId(FILTER_NONE);
       setLightboxItem(null);
+      setEdits({});
     }
   }, [open, selectedId]);
+
+  useEffect(() => {
+    if (!lightboxItem) return;
+    setTitleDraft(lightboxItem.altText ?? "");
+    setTagsDraft(lightboxItem.tags ?? []);
+  }, [lightboxItem]);
+
+  const updateMedia = useUpdateCmsMedia({
+    mutation: {
+      onSuccess: (row) => {
+        setEdits((prev) => ({ ...prev, [row.id]: row }));
+        setLightboxItem((cur) => (cur && cur.id === row.id ? { ...cur, ...row } : cur));
+        toast({ title: "Saved", description: mediaDisplayName(row) });
+        qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+        qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+      },
+      onError: (e: Error) =>
+        toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    },
+  });
 
   useEffect(() => {
     if (!open) return;
     if (categorySlug && categories.length > 0) {
       const match = categories.find((c) => c.slug === categorySlug);
-      if (match) setUploadCategoryId(match.id);
+      if (match) {
+        setUploadCategoryId(match.id);
+        if (!initialFilterApplied.current) {
+          setCategoryFilter(match.id);
+          initialFilterApplied.current = true;
+        }
+      }
     }
   }, [open, categorySlug, categories]);
 
-  const allItems = data?.items ?? [];
+  const allItems = useMemo(
+    () => (data?.pages.flatMap(page => page.items) ?? []).map(toPickerMedia).map((m) => ({ ...m, ...edits[m.id] })),
+    [data, edits],
+  );
   const items = useMemo(() => {
     if (!kind) return allItems;
     return allItems.filter((m) => {
@@ -236,10 +342,8 @@ export function MediaPickerModal({
   const handleApplyBulk = () => {
     if (selectedIds.size === 0) return;
     bulkMutation.mutate({
-      data: {
         ids: [...selectedIds],
         categoryId: bulkCategoryId !== FILTER_NONE ? bulkCategoryId : null,
-      },
     });
   };
 
@@ -254,7 +358,7 @@ export function MediaPickerModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog open={open} onOpenChange={(o) => { if (!o && !selecting) onClose(); }}>
         <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -265,7 +369,7 @@ export function MediaPickerModal({
             <div className="relative flex-1 min-w-[160px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name…"
+                placeholder="Search by title, file name or tag…"
                 value={search}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 className="pl-9"
@@ -420,6 +524,11 @@ export function MediaPickerModal({
           <div className="flex-1 overflow-y-auto -mx-6 px-6 mt-2">
             {isLoading ? (
               <div className="py-12 text-center text-muted-foreground">Loading…</div>
+            ) : isError ? (
+              <div className="py-12 text-center" role="alert">
+                <p>Could not load the asset library.</p>
+                <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+              </div>
             ) : items.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground">
                 {debouncedSearch
@@ -435,8 +544,17 @@ export function MediaPickerModal({
                   const isSelected = selectedIds.has(m.id);
                   const isImage = (m.mime ?? "").startsWith("image/");
                   const inSelectionMode = selectedIds.size > 0;
+                  const name = mediaDisplayName(m);
+                  const tags = m.tags ?? [];
+                  const needsTitle = isImage && isPlaceholderTitle(m);
+                  const hoverText = [
+                    name,
+                    m.originalName && m.originalName !== name ? `File: ${m.originalName}` : null,
+                    tags.length ? `Tags: ${tags.join(", ")}` : null,
+                    needsTitle ? "Needs a title" : null,
+                  ].filter(Boolean).join("\n");
                   return (
-                    <div key={m.id} className="relative group">
+                    <div key={m.id} className="relative group min-w-0" title={hoverText}>
                       <button
                         type="button"
                         onClick={() => setLightboxItem(m)}
@@ -450,24 +568,36 @@ export function MediaPickerModal({
                         data-testid={`media-item-${m.id}`}
                       >
                         {isImage ? (
-                          <img
-                            src={mediaUrl(m, { width: 200 })}
-                            alt={m.altText ?? ""}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
+                          <MediaImageThumb src={previewUrl(m, 200)} name={name} />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-muted text-[10px] text-muted-foreground p-1 break-all leading-tight">
-                            {m.storageKey.split("/").pop()}
-                          </div>
+                          <MediaFileThumb name={name} mime={m.mime} originalName={m.originalName} />
                         )}
                         {isPicked && !isSelected && (
                           <div className="absolute top-1 right-1 bg-primary text-primary-foreground rounded-full p-0.5">
                             <Check className="h-2.5 w-2.5" />
                           </div>
                         )}
+                        {needsTitle && (
+                          <span
+                            className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-amber-500/90 px-1 text-[9px] font-medium text-black"
+                            data-testid={`media-needs-title-${m.id}`}
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5" />
+                            Needs a title
+                          </span>
+                        )}
                       </button>
+                      <div
+                        className="mt-0.5 truncate text-[11px] leading-tight"
+                        data-testid={`media-caption-${m.id}`}
+                      >
+                        {name}
+                      </div>
+                      {tags.length > 0 && (
+                        <div className="truncate text-[10px] leading-tight text-muted-foreground">
+                          {tags.map((t) => `#${t}`).join(" ")}
+                        </div>
+                      )}
 
                       {/* Checkbox for bulk selection */}
                       <label
@@ -481,6 +611,7 @@ export function MediaPickerModal({
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={bulkMutation.isPending}
                           onChange={(e) => toggleSelectId(m.id, e)}
                           className="w-3.5 h-3.5 accent-primary cursor-pointer"
                           data-testid={`checkbox-media-${m.id}`}
@@ -492,11 +623,17 @@ export function MediaPickerModal({
               </div>
             )}
           </div>
+          {hasNextPage && (
+            <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+              {isFetchingNextPage ? "Loading…" : "Load more files"}
+            </Button>
+          )}
 
           <DialogFooter>
             <Button
               variant="outline"
               onClick={onClose}
+              disabled={selecting}
               data-testid="button-media-cancel"
             >
               Cancel
@@ -504,15 +641,12 @@ export function MediaPickerModal({
             <Button
               onClick={() => {
                 const found = items.find((m) => m.id === picked);
-                if (found) {
-                  onSelect(found);
-                  onClose();
-                }
+                if (found) void selectItem(found);
               }}
-              disabled={picked == null}
+              disabled={picked == null || selecting}
               data-testid="button-media-select"
             >
-              Select
+              {selecting ? "Selecting…" : "Select"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -523,13 +657,13 @@ export function MediaPickerModal({
         <Dialog
           open={!!lightboxItem}
           onOpenChange={(o) => {
-            if (!o) setLightboxItem(null);
+            if (!o && !selecting) setLightboxItem(null);
           }}
         >
           <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
             <DialogHeader>
-              <DialogTitle className="truncate text-sm font-medium">
-                {lightboxItem.originalName ?? lightboxItem.storageKey.split("/").pop()}
+              <DialogTitle className="truncate text-sm font-medium" title={mediaDisplayName(lightboxItem)}>
+                {mediaDisplayName(lightboxItem)}
               </DialogTitle>
             </DialogHeader>
 
@@ -537,19 +671,134 @@ export function MediaPickerModal({
             {(lightboxItem.mime ?? "").startsWith("image/") && (
               <div className="flex-1 overflow-hidden rounded-md bg-muted/40 flex items-center justify-center min-h-0">
                 <img
-                  src={mediaUrl(lightboxItem)}
+                  src={previewUrl(lightboxItem)}
                   alt={lightboxItem.altText ?? ""}
                   className="max-w-full max-h-[50vh] object-contain"
                 />
               </div>
             )}
+            {!(lightboxItem.mime ?? "").startsWith("image/") && (
+              <div className="h-40 overflow-hidden rounded-md">
+                <MediaFileThumb
+                  name={mediaDisplayName(lightboxItem)}
+                  mime={lightboxItem.mime}
+                  originalName={lightboxItem.originalName}
+                />
+              </div>
+            )}
+
+            {/* Title + tags editing */}
+            <div className="space-y-2 rounded-md border border-border p-3">
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="media-lightbox-title"
+                  className="text-xs font-medium text-muted-foreground whitespace-nowrap w-12"
+                >
+                  Title
+                </label>
+                <Input
+                  id="media-lightbox-title"
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  placeholder="Describe the image (also used as alt text)"
+                  className="h-8 text-sm"
+                  data-testid="input-lightbox-title"
+                  disabled={savingLegacy || updateMedia.isPending}
+                />
+                {(lightboxItem.mime ?? "").startsWith("image/") &&
+                  isPlaceholderTitle({ altText: titleDraft, originalName: lightboxItem.originalName }) && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-amber-500">
+                      <AlertTriangle className="h-3 w-3" /> Needs a title
+                    </span>
+                  )}
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="text-xs font-medium text-muted-foreground w-12 pt-1.5">Tags</span>
+                <div className="flex-1">
+                  <MediaTagEditor
+                    tags={tagsDraft}
+                    disabled={savingLegacy || updateMedia.isPending}
+                    onChange={setTagsDraft}
+                    testIdPrefix="lightbox-tag"
+                  />
+                </div>
+              </div>
+              {(() => {
+                const titleChanged = titleDraft.trim() !== (lightboxItem.altText ?? "");
+                const tagsChanged =
+                  tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000");
+                const dirty = titleChanged || tagsChanged;
+                return (
+                  <div className="flex items-start justify-between gap-2">
+                    {lightboxItem.librarySource === "media" && (lightboxItem.mime ?? "").startsWith("image/") ? (
+                      <SuggestTitleTagsButton
+                        mediaId={lightboxItem.id}
+                        disabled={updateMedia.isPending}
+                        onSuggestion={({ title, tags }, id) => {
+                          if (lightboxIdRef.current !== id) return;
+                          setTitleDraft(title);
+                          if (tags.length) setTagsDraft(tags);
+                        }}
+                      />
+                    ) : (
+                      <span />
+                    )}
+                    <Button
+                      size="sm"
+                      disabled={!dirty || !titleDraft.trim() || updateMedia.isPending || savingLegacy}
+                      onClick={async () => {
+                        if (lightboxItem.librarySource === "asset") {
+                          setSavingLegacy(true);
+                          try {
+                            const reference = await selectLegacyLibraryAsset(Number(lightboxItem.libraryId));
+                            const row = await updateMedia.mutateAsync({
+                              id: reference.id,
+                              data: {
+                                ...(titleChanged ? { altText: titleDraft.trim() } : {}),
+                                ...(tagsChanged ? { tags: tagsDraft } : {}),
+                              },
+                            });
+                            setLightboxItem(cur => cur?.id === lightboxItem.id
+                              ? { ...cur, ...row, librarySource: "media", libraryId: row.id } : cur);
+                            setSelectedIds(previous => {
+                              const next = new Set(previous);
+                              if (next.delete(lightboxItem.id)) next.add(row.id);
+                              return next;
+                            });
+                            setPicked(previous => previous === lightboxItem.id ? row.id : previous);
+                          } catch (error) {
+                            toast({ title: "Save failed", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" });
+                          } finally {
+                            setSavingLegacy(false);
+                            void qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() });
+                            void qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() });
+                          }
+                          return;
+                        }
+                        updateMedia.mutate({
+                          id: lightboxItem.id,
+                          data: {
+                            ...(titleChanged ? { altText: titleDraft.trim() } : {}),
+                            ...(tagsChanged ? { tags: tagsDraft } : {}),
+                          },
+                        });
+                      }}
+                      data-testid="button-lightbox-save"
+                    >
+                      {updateMedia.isPending && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
+                      Save changes
+                    </Button>
+                  </div>
+                );
+              })()}
+            </div>
 
             {/* Metadata */}
             <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm mt-1">
-              {lightboxItem.altText && (
+              {lightboxItem.originalName && (
                 <>
-                  <span className="text-muted-foreground font-medium whitespace-nowrap">Alt text</span>
-                  <span className="break-words">{lightboxItem.altText}</span>
+                  <span className="text-muted-foreground font-medium whitespace-nowrap">File name</span>
+                  <span className="break-words">{lightboxItem.originalName}</span>
                 </>
               )}
               {(lightboxItem.width || lightboxItem.height) && (
@@ -598,23 +847,50 @@ export function MediaPickerModal({
               </>
             </div>
 
+            {!!access?.isEditorOrAbove && lightboxItem.storageKey.startsWith("/objects/") && (
+              <div className="space-y-1">
+                <ReplaceAssetFile
+                  key={lightboxItem.id}
+                  item={{ ...lightboxItem, id: lightboxItem.libraryId, source: lightboxItem.librarySource, uploadedAt: lightboxItem.createdAt }}
+                  disabled={updateMedia.isPending || savingLegacy ||
+                    titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+                    tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")}
+                  onReplaced={async () => {
+                    const id = lightboxItem.id;
+                    setLightboxItem(null);
+                    setPreviewRevisions((previous) => ({ ...previous, [id]: Date.now() }));
+                    setEdits((previous) => {
+                      const next = { ...previous };
+                      delete next[id];
+                      return next;
+                    });
+                    await Promise.all([
+                      qc.invalidateQueries({ queryKey: getListCmsMediaQueryKey() }),
+                      qc.invalidateQueries({ queryKey: getListLibraryAssetsQueryKey() }),
+                    ]);
+                  }}
+                />
+                {(titleDraft.trim() !== (lightboxItem.altText ?? "") ||
+                  tagsDraft.join("\u0000") !== (lightboxItem.tags ?? []).join("\u0000")) && (
+                  <p className="text-xs text-muted-foreground">Save your title and tag edits before replacing the file.</p>
+                )}
+              </div>
+            )}
+
             <DialogFooter className="mt-2">
               <Button
                 variant="outline"
+                disabled={selecting}
                 onClick={() => setLightboxItem(null)}
               >
                 Close
               </Button>
               <Button
-                onClick={() => {
-                  setPicked(lightboxItem.id);
-                  onSelect(lightboxItem);
-                  setLightboxItem(null);
-                  onClose();
-                }}
+                onClick={() => void selectItem(lightboxItem)}
+                disabled={selecting || savingLegacy || updateMedia.isPending}
                 data-testid="button-lightbox-select"
               >
-                Use this image
+                {selecting ? "Selecting…" : (lightboxItem.mime ?? "").startsWith("image/") ? "Use this image" : "Use this file"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -671,7 +947,8 @@ export async function uploadAndRegisterImage(): Promise<string | null> {
             publicUrl,
             mime: file.type || "application/octet-stream",
             byteSize: file.size,
-            altText: file.name,
+            altText: `Image: ${file.name.replace(/\.[^./\\]+$/, "").trim() || "untitled"}`,
+            originalName: file.name,
           }),
         });
         if (!res.ok) {

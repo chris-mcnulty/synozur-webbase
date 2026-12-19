@@ -1,5 +1,22 @@
 # Synozur Alliance — Product Backlog
 
+## Planned — Dedicated Tools CMS content type
+
+- [ ] Add a dedicated **Tools** CMS content type for interactive decision tools, calculators, and interactive worksheets, separate from Models (assessments/frameworks) and Applications (standalone software products).
+  - Manage each tool's title, description, thumbnail, launch URL, publication status, and SEO metadata in the CMS.
+  - Make tools searchable and reusable throughout the resource library and topic collections, with **Tool** as the default card label and existing per-card label overrides preserved (for example, **Decision tool**).
+  - Support links to tools hosted on this site or elsewhere without requiring a Model or Application record.
+  - Include the AI Control Decisions interactive as an initial use case; review existing direct collection links for optional migration without breaking their URLs.
+  - Backlog only; implementation and production content changes require separate approval.
+
+## Deferred — Bot filtering and crawler cost controls
+
+- [ ] Investigate and implement targeted bot filtering to reduce crawler-driven operating costs, including repeated SPE image downloads and page-processing load.
+  - Identify expensive routes and verify crawler identity rather than trusting Googlebot or other User-Agent strings alone.
+  - Evaluate rate limits, caching, and controls for abusive or unnecessary requests while preserving legitimate visitors and search indexing.
+  - Measure request volume, SPE reads, and processing impact before and after changes.
+  - Deferred at the user's request; no live filtering or robots.txt changes are authorized by this backlog entry.
+
 > Last updated: May 4, 2026  
 > 11 tracked tasks · 3 strategic roadmap items · 53 merged · 0 cancelled (older merged / cancelled rows rolled over per the convention noted below)
 

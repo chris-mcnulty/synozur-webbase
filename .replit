@@ -18,18 +18,6 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:og-images"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:og-static-pages"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:og-dynamic"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "typecheck"
 
 [[workflows.workflow.tasks]]
@@ -38,128 +26,23 @@ args = "mockup-sandbox-typecheck"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "typecheck:synozur"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "typecheck:galaxy"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "typecheck-api-server"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test-traffic-bot"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test-social-bot-renderer"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test-bots"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "test:image-attrs"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test-proof-links"
+args = "test:synozur-unit"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:seo-audit-config"
+args = "test:api-og"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:experiments-bucket"
+args = "test:api-unit"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:event-jsonld"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:polaris-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:video-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:insight-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:event-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:workshop-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:collateral-meta-desc-guard"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:forms-hutk"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:hubspot-hutk"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:attribution"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:booking-share-image-api"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:booking-share-image-ui"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:page-readability"
-
-[[workflows.workflow]]
-name = "test:og-images"
-author = "agent"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:og-images"
-
-[[workflows.workflow]]
-name = "test:og-static-pages"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:og-static-pages"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:og-dynamic"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:og-dynamic"
-
-[workflows.workflow.metadata]
-isValidation = true
+args = "test:ui-e2e"
 
 [[workflows.workflow]]
 name = "typecheck"
@@ -184,72 +67,6 @@ args = "pnpm --filter @workspace/mockup-sandbox run typecheck"
 isValidation = true
 
 [[workflows.workflow]]
-name = "typecheck:synozur"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run typecheck"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "typecheck:galaxy"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/galaxy run typecheck"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "typecheck-api-server"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run typecheck"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test-traffic-bot"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:traffic-bot"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test-social-bot-renderer"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:social-bot-renderer"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test-bots"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:bots"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
 name = "test:image-attrs"
 author = "agent"
 
@@ -261,177 +78,45 @@ args = "pnpm --filter @workspace/api-server run test:image-attrs"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "test-proof-links"
+name = "test:synozur-unit"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:proof-links && pnpm --filter @workspace/api-server run test:sitemap-faq"
+args = "pnpm --filter @workspace/synozur run test:seo-audit-config && pnpm --filter @workspace/synozur run test:experiments-bucket && pnpm --filter @workspace/synozur run test:event-jsonld && pnpm --filter @workspace/synozur run test:polaris-meta-desc-guard && pnpm --filter @workspace/synozur run test:video-meta-desc-guard && pnpm --filter @workspace/synozur run test:insight-meta-desc-guard && pnpm --filter @workspace/synozur run test:event-meta-desc-guard && pnpm --filter @workspace/synozur run test:workshop-meta-desc-guard && pnpm --filter @workspace/synozur run test:collateral-meta-desc-guard && pnpm --filter @workspace/synozur run test:attribution"
 
 [workflows.workflow.metadata]
 isValidation = true
 
 [[workflows.workflow]]
-name = "test:seo-audit-config"
+name = "test:api-og"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:seo-audit-config"
+args = "pnpm --filter @workspace/api-server run test:og-images && pnpm --filter @workspace/api-server run test:og-static-pages && pnpm --filter @workspace/api-server run test:og-dynamic"
 
 [workflows.workflow.metadata]
 isValidation = true
 
 [[workflows.workflow]]
-name = "test:experiments-bucket"
+name = "test:api-unit"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:experiments-bucket"
+args = "pnpm --filter @workspace/api-server run test:traffic-bot && pnpm --filter @workspace/api-server run test:social-bot-renderer && pnpm --filter @workspace/api-server run test:bots && pnpm --filter @workspace/api-server run test:proof-links && pnpm --filter @workspace/api-server run test:sitemap-faq && pnpm --filter @workspace/api-server run test:forms-hutk && pnpm --filter @workspace/api-server run test:hubspot-hutk && pnpm --filter @workspace/api-server run test:booking-share-image && pnpm --filter @workspace/api-server run test:media-ai-suggest && pnpm --filter @workspace/api-server run test:asset-replacement"
 
 [workflows.workflow.metadata]
 isValidation = true
 
 [[workflows.workflow]]
-name = "test:event-jsonld"
+name = "test:ui-e2e"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:event-jsonld"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:polaris-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:polaris-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:video-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:video-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:insight-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:insight-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:event-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:event-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:workshop-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:workshop-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:collateral-meta-desc-guard"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:collateral-meta-desc-guard"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:forms-hutk"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:forms-hutk"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:hubspot-hutk"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:hubspot-hutk"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:attribution"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur run test:attribution"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:booking-share-image-api"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/api-server run test:booking-share-image"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:booking-share-image-ui"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:booking-share-image"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:page-readability"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "pnpm --filter @workspace/synozur test:page-readability"
+args = "E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:booking-share-image && pnpm --filter @workspace/synozur test:page-readability && E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:asset-replacement && E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:media-picker && E2E_BASE_URL=http://localhost:80 pnpm --filter @workspace/synozur run test:resources-regressions"
 
 [workflows.workflow.metadata]
 isValidation = true
@@ -453,6 +138,13 @@ channel = "stable-25_05"
 [userenv.shared]
 ADMIN_EMAILS = "chris.mcnulty@synozur.com,admin@synozur.com,michelle.caldwell@synozur.com"
 SITE_URL = "https://www.synozur.com"
+AZURE_FOUNDRY_DEPLOYMENT_FAST = "claude-haiku-5-5"
+AZURE_FOUNDRY_DEPLOYMENT_GPT_ASTRA = "gpt-6.2-astra-1"
+AZURE_FOUNDRY_DEPLOYMENT_GPT_SOL = "gpt-6.2-sol-1"
+AZURE_FOUNDRY_DEPLOYMENT_PREMIUM = "claude-opus-5-5"
+AZURE_FOUNDRY_DEPLOYMENT_STANDARD = "claude-sonnet-5"
+AZURE_FOUNDRY_VISION_DEPLOYMENT = "gpt-6-luna-1"
+VITE_TURNSTILE_SITE_KEY = "0x4AAAAAAG38ZWRFXFhpSM_1"
 
 [userenv.development]
 STORAGE_BACKEND = "spe"

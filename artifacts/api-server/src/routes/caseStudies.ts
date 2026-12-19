@@ -18,6 +18,7 @@ import {
   softDeleteCollateralForCaseStudy,
 } from "../lib/syncCollateral";
 import { reindexEditorialSourceSafe } from "../lib/ai/reindexHook";
+import { lookupRedirect, normalizePath } from "../lib/wixRedirects";
 
 const router: IRouter = Router();
 
@@ -127,6 +128,30 @@ router.get("/case-studies/:slug", async (req, res) => {
     ),
   });
   if (!row) {
+    const sourcePath = `/case-studies/${slug}`;
+    const hit = await lookupRedirect(sourcePath);
+    if (
+      hit &&
+      hit.targetPath.startsWith("/case-studies/") &&
+      normalizePath(hit.targetPath) !== normalizePath(sourcePath)
+    ) {
+      const targetSlug = hit.targetPath.slice("/case-studies/".length);
+      if (targetSlug && !targetSlug.includes("/")) {
+        const targetRow = await db.query.caseStudiesTable.findFirst({
+          where: and(
+            eq(caseStudiesTable.slug, targetSlug),
+            sql`${caseStudiesTable.deletedAt} is null`,
+          ),
+        });
+        if (targetRow) {
+          res.redirect(
+            hit.statusCode || 301,
+            `${req.baseUrl}/case-studies/${encodeURIComponent(targetSlug)}`,
+          );
+          return;
+        }
+      }
+    }
     res.status(404).json({ error: "Not found" });
     return;
   }

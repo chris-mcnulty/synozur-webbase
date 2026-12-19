@@ -1,14 +1,44 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { and, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { db, mediaTable, assetCategoriesTable } from "@workspace/db";
+import { db, mediaTable, assetsTable, assetCategoriesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../../middlewares/auth";
 import { ObjectStorageService } from "../../lib/objectStorage";
 import { audit } from "../../lib/audit";
+import { syncLegacyMetadata } from "../../lib/legacyAssetMedia";
 import { consumeSpeUpload } from "../../lib/storage/spe/uploadCache";
+import { activeVisionProvider, PROVIDER_LABELS } from "../../lib/imageVision";
+import {
+  backfillOne,
+  isImageMedia,
+  listPlaceholderImageIds,
+  mapWithConcurrency,
+  suggestForMedia,
+  suggestOnUpload,
+} from "../../lib/mediaAiSuggest";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
+
+const TagsField = z
+  .array(z.string().trim().min(1).max(60))
+  .max(30)
+  .transform(normalizeTags);
+
+/** Trim, collapse whitespace and de-duplicate case-insensitively, keeping
+ *  the first spelling an editor used. */
+export function normalizeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.replace(/\s+/g, " ").trim();
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out;
+}
 
 const ListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -37,6 +67,8 @@ router.get("/cms/media", requireAuth, async (req, res) => {
       ilike(mediaTable.altText, like),
       ilike(mediaTable.originalName, like),
       ilike(mediaTable.storageKey, like),
+      // Partial, case-insensitive match against any tag.
+      sql`exists (select 1 from unnest(${mediaTable.tags}) as t(tag) where t.tag ilike ${like})`,
     );
     if (searchExpr) conditions.push(searchExpr);
   }
@@ -80,6 +112,7 @@ const RegisterBody = z.object({
   altText: z.string().trim().min(1, "Alt text is required"),
   originalName: z.string().nullish(),
   categoryId: z.string().uuid().nullish(),
+  tags: TagsField.optional(),
 });
 
 router.post(
@@ -117,12 +150,16 @@ router.post(
         altText: parsed.data.altText,
         originalName: parsed.data.originalName ?? speEntry?.originalName ?? null,
         categoryId: parsed.data.categoryId ?? null,
+        tags: parsed.data.tags ?? [],
         uploadedBy: req.authedUser!.id,
         speFileId: speEntry?.speFileId ?? null,
         speContainerId: speEntry?.speContainerId ?? null,
       })
       .returning();
     res.status(201).json(row);
+    // Replace the "Image: <file name>" placeholder with an AI title/tags in
+    // the background; skipped if the editor renames it first.
+    suggestOnUpload(row, { log: req.log });
   },
 );
 
@@ -133,6 +170,7 @@ const UpdateBody = z.object({
   height: z.number().int().nullish(),
   originalName: z.string().nullish(),
   categoryId: z.string().uuid().nullish(),
+  tags: TagsField.optional(),
 });
 
 router.patch(
@@ -163,6 +201,7 @@ router.patch(
       updates.originalName = parsed.data.originalName ?? null;
     if (parsed.data.categoryId !== undefined)
       updates.categoryId = parsed.data.categoryId ?? null;
+    if (parsed.data.tags !== undefined) updates.tags = parsed.data.tags;
     if (Object.keys(updates).length === 0) {
       const existing = await db.query.mediaTable.findFirst({
         where: eq(mediaTable.id, String(req.params.id)),
@@ -174,11 +213,12 @@ router.patch(
       res.json(existing);
       return;
     }
-    const [row] = await db
-      .update(mediaTable)
-      .set(updates)
-      .where(eq(mediaTable.id, String(req.params.id)))
-      .returning();
+    const row = await db.transaction(async (tx) => {
+      const [updated] = await tx.update(mediaTable).set(updates)
+        .where(eq(mediaTable.id, String(req.params.id))).returning();
+      if (updated) await syncLegacyMetadata(tx, [updated.storageKey], parsed.data);
+      return updated;
+    });
     if (!row) {
       res.status(404).json({ error: "Not found" });
       return;
@@ -190,6 +230,120 @@ router.patch(
       entityId: row.id,
     });
     res.json(row);
+  },
+);
+
+// ---------------------------------------------------------------------------
+// AI-suggested titles & tags. Microsoft Foundry when configured; otherwise
+// the owner-approved Replit Anthropic integration. The provider in use is
+// returned by /status and shown in the UI. With neither configured these
+// endpoints report 503 and the UI disables the action.
+// ---------------------------------------------------------------------------
+
+function visionStatus() {
+  const provider = activeVisionProvider();
+  return provider
+    ? { configured: true, provider: PROVIDER_LABELS[provider], message: null as string | null }
+    : {
+        configured: false,
+        provider: PROVIDER_LABELS.foundry,
+        message: "AI suggestions need Microsoft Foundry to be configured.",
+      };
+}
+
+router.get("/cms/media/ai-suggest/status", requireAuth, (_req, res) => {
+  res.json(visionStatus());
+});
+
+router.post(
+  "/cms/media/:id/suggest",
+  requireAuth,
+  requireRole("admin", "editor", "author", "contributor"),
+  async (req, res) => {
+    const status = visionStatus();
+    if (!status.configured) {
+      res.status(503).json({ error: status.message });
+      return;
+    }
+    const row = await db.query.mediaTable.findFirst({
+      where: eq(mediaTable.id, String(req.params.id)),
+    });
+    if (!row) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    if (!isImageMedia(row)) {
+      res.status(422).json({ error: "AI suggestions are only available for raster images." });
+      return;
+    }
+    try {
+      const suggestion = await suggestForMedia(row);
+      res.json(suggestion);
+    } catch (err) {
+      req.log.warn({ err, mediaId: row.id }, "AI title/tag suggestion failed");
+      res.status(502).json({
+        error: `Could not get a suggestion: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  },
+);
+
+router.get(
+  "/cms/media/ai-suggest/candidates",
+  requireAuth,
+  requireRole("admin"),
+  async (_req, res) => {
+    const ids = await listPlaceholderImageIds();
+    res.json({ ids, total: ids.length });
+  },
+);
+
+const BulkSuggestBody = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(25),
+});
+
+const BULK_SUGGEST_CONCURRENCY = 3;
+
+router.post(
+  "/cms/media/ai-suggest/bulk",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res) => {
+    const status = visionStatus();
+    if (!status.configured) {
+      res.status(503).json({ error: status.message });
+      return;
+    }
+    const parsed = BulkSuggestBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+      return;
+    }
+    const ids = [...new Set(parsed.data.ids)];
+    const results = await mapWithConcurrency(ids, BULK_SUGGEST_CONCURRENCY, (id) =>
+      backfillOne(id),
+    );
+    const count = (o: string) => results.filter((r) => r.outcome === o).length;
+    const summary = {
+      updated: count("updated"),
+      skipped: count("skipped"),
+      failed: count("failed"),
+      results,
+    };
+    if (summary.updated > 0) {
+      await audit({
+        actorId: req.authedUser!.id,
+        action: "media.ai_suggest_bulk",
+        entity: "media",
+        entityId: ids[0] ?? "",
+        diff: {
+          updated: results.filter((r) => r.outcome === "updated").map((r) => r.id),
+          skipped: summary.skipped,
+          failed: summary.failed,
+        },
+      });
+    }
+    res.json(summary);
   },
 );
 
@@ -220,11 +374,14 @@ router.post(
       }
     }
 
-    const rows = await db
-      .update(mediaTable)
-      .set({ categoryId: categoryId ?? null })
-      .where(inArray(mediaTable.id, ids))
-      .returning({ id: mediaTable.id });
+    const rows = await db.transaction(async (tx) => {
+      const updated = await tx.update(mediaTable)
+        .set({ categoryId: categoryId ?? null })
+        .where(inArray(mediaTable.id, ids))
+        .returning({ id: mediaTable.id, storageKey: mediaTable.storageKey });
+      await syncLegacyMetadata(tx, updated.map(row => row.storageKey), { categoryId: categoryId ?? null });
+      return updated;
+    });
 
     await audit({
       actorId: req.authedUser!.id,
@@ -248,6 +405,13 @@ router.delete(
     });
     if (!row) {
       res.status(404).json({ error: "Not found" });
+      return;
+    }
+    const sharedAsset = await db.query.assetsTable.findFirst({
+      where: eq(assetsTable.storageKey, row.storageKey),
+    });
+    if (sharedAsset) {
+      res.status(409).json({ error: "This file is also used by an older asset entry. In the Asset Library, filter the source to Legacy and remove that entry before deleting this media file." });
       return;
     }
     if (row.speFileId) {
