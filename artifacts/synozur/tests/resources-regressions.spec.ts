@@ -3,9 +3,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /**
  * Automated regression suite for Resources listing routes (B037 follow-up):
  * - Query-string & filter/search state updates on /library, /white-papers,
- *   /videos, /webinars, /case-studies, /insights, and /search
+ *   /videos, /webinars, /case-studies, /insights, /search, /items, and /workshops
  * - Keyboard reachability and aria-pressed / aria-expanded semantics on filter
- *   pills, reset controls, pagination / load-more, and Events past-events accordion
+ *   pills, reset controls, pagination / load-more, Events past-events accordion,
+ *   and Polaris podcast playback controls (/polaris)
  * - Card layout invariants (16:9 webinar cards, fallback rendering without broken imgs)
  * - Zero horizontal overflow at 375px and 1280px in light and dark themes
  */
@@ -749,6 +750,389 @@ test.describe("Resources query-string filters, keyboard access, and semantics", 
     await expect(accordionBtn).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("event-title-102")).toHaveCount(0);
   });
+
+  test("/items: query-string topic/search filters, history, keyboard reset, and pagination", async ({
+    page,
+  }) => {
+    const items = Array.from({ length: 11 }, (_, idx) => {
+      const n = idx + 1;
+      const isCopilot = n % 2 === 0;
+      return {
+        id: `item-${n}`,
+        slug: `wp-collateral-${n}`,
+        type: "white_paper",
+        title: isCopilot ? `Copilot Adoption Playbook ${n}` : `Enterprise Governance Brief ${n}`,
+        description: `Deterministic white paper item ${n}.`,
+        heroImage: "",
+        pillar: isCopilot ? "technology" : "strategic",
+        tags: [isCopilot ? "copilot" : "governance"],
+        url: `/items/wp-collateral-${n}`,
+        publishedAt: "2026-03-01",
+        featured: false,
+      };
+    });
+
+    await page.route("**/api/collateral*", async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      expect(params.get("type")).toBe("white_paper");
+      const topic = (params.get("topic") ?? "").trim().toLowerCase();
+      const q = (params.get("q") ?? "").trim().toLowerCase();
+      const pageNum = Math.max(1, parseInt(params.get("page") ?? "1", 10) || 1);
+      const pageSize = Math.max(1, parseInt(params.get("pageSize") ?? "9", 10) || 9);
+
+      const filtered = items.filter(
+        (item) =>
+          (!topic || item.tags.some((t) => t.toLowerCase().includes(topic))) &&
+          (!q || item.title.toLowerCase().includes(q)),
+      );
+      const slice = filtered.slice((pageNum - 1) * pageSize, pageNum * pageSize);
+      await route.fulfill({
+        json: { items: slice, total: filtered.length, page: pageNum, pageSize },
+      });
+    });
+
+    await page.goto("/items", { waitUntil: "networkidle" });
+    await expect(
+      page.getByRole("heading", { name: "Enterprise Governance Brief 1", exact: true }),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.sameDoc = "items";
+    });
+
+    // Topic filter updates ?topic= and refetches matching white papers.
+    const topicInput = page.locator("#items-topic");
+    await topicInput.fill("copilot");
+    await expect(page).toHaveURL(/topic=copilot/);
+    await expect(
+      page.getByRole("heading", { name: "Copilot Adoption Playbook 2", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Enterprise Governance Brief 1", exact: true }),
+    ).toHaveCount(0);
+
+    // History back / forward preserves same document and query-string state.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/items$/);
+    await expect(
+      page.getByRole("heading", { name: "Enterprise Governance Brief 1", exact: true }),
+    ).toBeVisible();
+
+    await page.goForward();
+    await expect(page).toHaveURL(/topic=copilot/);
+    await expect(
+      page.getByRole("heading", { name: "Copilot Adoption Playbook 2", exact: true }),
+    ).toBeVisible();
+
+    // Combining topic with an unmatched search shows empty state + keyboard reset.
+    const searchInput = page.locator("#items-search");
+    await searchInput.fill("nonexistent-brief");
+    await searchInput.press("Enter");
+    await expect(page).toHaveURL(/topic=copilot/);
+    await expect(page).toHaveURL(/q=nonexistent-brief/);
+
+    const emptyReset = page.getByTestId("filter-items-reset-empty");
+    await expect(emptyReset).toBeVisible();
+    await activateWithKeyboard(emptyReset, "Enter");
+    await expect(page).toHaveURL(/\/items$/);
+    await expect(
+      page.getByRole("heading", { name: "Enterprise Governance Brief 1", exact: true }),
+    ).toBeVisible();
+
+    // Search + toolbar Clear button via keyboard.
+    await searchInput.fill("Playbook 10");
+    await searchInput.press("Enter");
+    await expect(page).toHaveURL(/q=Playbook\+10|q=Playbook%2010/);
+    await expect(
+      page.getByRole("heading", { name: "Copilot Adoption Playbook 10", exact: true }),
+    ).toBeVisible();
+    await activateWithKeyboard(page.getByTestId("filter-items-clear"), "Space");
+    await expect(page).toHaveURL(/\/items$/);
+
+    // Keyboard pagination updates ?page=2 and returns to page 1.
+    await activateWithKeyboard(page.getByRole("button", { name: "Next", exact: true }), "Enter");
+    await expect(page).toHaveURL(/page=2/);
+    await expect(page.getByText("Page 2 of 2")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Copilot Adoption Playbook 10", exact: true }),
+    ).toBeVisible();
+
+    await activateWithKeyboard(page.getByRole("button", { name: "Previous", exact: true }), "Enter");
+    await expect(page).toHaveURL(/\/items$/);
+    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-same-doc", "items");
+  });
+
+  test("/polaris: episode list rendering and keyboard-accessible playback, links, and subscription controls", async ({
+    page,
+  }) => {
+    const silentWav =
+      "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+    const episodes = [
+      {
+        id: "ep-1",
+        slug: "ai-operating-model",
+        title: "Designing an AI Operating Model",
+        episodeNumber: 42,
+        summary:
+          "Polaris is a production of Synozur \u2013 the transformation company. Practical lessons from enterprise rollouts.",
+        guestName: "Jordan Lee",
+        audioUrl: silentWav,
+        appleUrl: "https://podcasts.apple.com/example-42",
+        spotifyUrl: "https://open.spotify.com/example-42",
+        durationSeconds: 1860,
+        artworkUrl: "/images/polaris/show.jpg",
+        publishedAt: "2026-03-15T00:00:00Z",
+        featured: true,
+        featuredRank: 1,
+      },
+      {
+        id: "ep-2",
+        slug: "north-star-governance",
+        title: "North Star Governance at Scale",
+        episodeNumber: 41,
+        summary: "How leadership teams align AI investments with measurable outcomes.",
+        guestName: "Morgan Patel",
+        audioUrl: silentWav,
+        appleUrl: null,
+        spotifyUrl: null,
+        durationSeconds: 1500,
+        artworkUrl: "/images/polaris/show.jpg",
+        publishedAt: "2026-02-20T00:00:00Z",
+        featured: false,
+        featuredRank: null,
+      },
+    ];
+
+    await page.route("**/api/polaris/episodes*", async (route) => {
+      await route.fulfill({ json: { items: episodes } });
+    });
+
+    await page.goto("/polaris", { waitUntil: "networkidle" });
+    await expect(
+      page.getByRole("heading", { name: "Polaris Pathways Podcast", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Designing an AI Operating Model", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("North Star Governance at Scale")).toBeVisible();
+
+    // Subscription links are keyboard-focusable.
+    const appleLink = page.getByRole("link", { name: "Apple Podcasts", exact: true });
+    await appleLink.focus();
+    await expect(appleLink).toBeFocused();
+
+    // Featured episode play/pause button toggles aria-label via Enter and Space without navigating.
+    const featuredPlayBtn = page
+      .getByRole("button", { name: "Play Designing an AI Operating Model", exact: true })
+      .first();
+    await activateWithKeyboard(featuredPlayBtn, "Enter");
+    const featuredPauseBtn = page
+      .getByRole("button", { name: "Pause Designing an AI Operating Model", exact: true })
+      .first();
+    await expect(featuredPauseBtn).toBeVisible();
+    await expect(page).toHaveURL(/\/polaris$/);
+
+    await activateWithKeyboard(featuredPauseBtn, "Space");
+    await expect(featuredPlayBtn).toBeVisible();
+
+    // Compact list play button toggles playback via keyboard without following parent episode link.
+    const listPlayBtn = page.getByRole("button", {
+      name: "Play North Star Governance at Scale",
+      exact: true,
+    });
+    await activateWithKeyboard(listPlayBtn, "Enter");
+    await expect(
+      page.getByRole("button", { name: "Pause North Star Governance at Scale", exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/polaris$/);
+
+    // Subscription form inputs and submit button are keyboard-reachable.
+    const emailInput = page.locator("#polaris-email");
+    await emailInput.focus();
+    await expect(emailInput).toBeFocused();
+    const subscribeBtn = page.getByRole("main").getByRole("button", { name: "Subscribe" });
+    await subscribeBtn.focus();
+    await expect(subscribeBtn).toBeFocused();
+  });
+
+  test("/workshops: category filter pills, aria-pressed, keyboard reset, and card links", async ({
+    page,
+  }) => {
+    const workshops = [
+      {
+        id: "ws-1",
+        slug: "ai-strategy-intensive",
+        title: "AI Strategy Intensive",
+        category: "AI Strategy",
+        featured: true,
+        shortDescription: "Align executives on high-ROI AI initiatives.",
+        heroHeadline: "AI Strategy Intensive",
+        heroSubhead: "Half-day leadership workshop.",
+        heroImage: "/images/polaris/show.jpg",
+        heroTrustBullets: [],
+        primaryCTA: { label: "Request Workshop", href: "/start" },
+        secondaryCTA: null,
+        deliveryFormat: "Virtual or On-site",
+        duration: "Half day",
+        whoItsFor: [],
+        idealParticipants: [],
+        prerequisites: [],
+        pain: { header: "", lead: "", tiles: [] },
+        scope: { header: "", summary: "", bullets: [], included: [] },
+        process: { header: "", steps: [] },
+        deliverables: { header: "", core: [], executive: [], enablement: [], addOns: [] },
+        price: { label: "Starting at", startingAt: 5000, display: "$5,000", timeline: "", whatIsIncluded: [] },
+        diagnostic: null,
+        competitiveIntel: null,
+        toolingNote: null,
+        outcomes: { header: "", bullets: [] },
+        beforeExample: "",
+        afterExample: "",
+        sampleDeliverables: { header: "", link: null, thumbs: [] },
+        faq: { header: "", items: [] },
+        seo: { title: "AI Strategy Intensive", description: "" },
+        displayOrder: 1,
+        serviceId: null,
+        solutionId: null,
+        bookingId: null,
+        sourceId: null,
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "ws-2",
+        slug: "copilot-enablement-lab",
+        title: "Copilot Enablement Lab",
+        category: "AI Strategy",
+        featured: false,
+        shortDescription: "Hands-on Copilot adoption workshop.",
+        heroHeadline: "Copilot Enablement Lab",
+        heroSubhead: "Full-day practitioner workshop.",
+        heroImage: "/images/polaris/show.jpg",
+        heroTrustBullets: [],
+        primaryCTA: { label: "Request Workshop", href: "/start" },
+        secondaryCTA: null,
+        deliveryFormat: "Virtual",
+        duration: "1 day",
+        whoItsFor: [],
+        idealParticipants: [],
+        prerequisites: [],
+        pain: { header: "", lead: "", tiles: [] },
+        scope: { header: "", summary: "", bullets: [], included: [] },
+        process: { header: "", steps: [] },
+        deliverables: { header: "", core: [], executive: [], enablement: [], addOns: [] },
+        price: { label: "Starting at", startingAt: 7500, display: "$7,500", timeline: "", whatIsIncluded: [] },
+        diagnostic: null,
+        competitiveIntel: null,
+        toolingNote: null,
+        outcomes: { header: "", bullets: [] },
+        beforeExample: "",
+        afterExample: "",
+        sampleDeliverables: { header: "", link: null, thumbs: [] },
+        faq: { header: "", items: [] },
+        seo: { title: "Copilot Enablement Lab", description: "" },
+        displayOrder: 2,
+        serviceId: null,
+        solutionId: null,
+        bookingId: null,
+        sourceId: null,
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "ws-3",
+        slug: "cloud-readiness-sprint",
+        title: "Cloud Readiness Sprint",
+        category: "Cloud Modernization",
+        featured: false,
+        shortDescription: "Assess architecture and migration sequencing.",
+        heroHeadline: "Cloud Readiness Sprint",
+        heroSubhead: "Two-day architecture workshop.",
+        heroImage: "/images/polaris/show.jpg",
+        heroTrustBullets: [],
+        primaryCTA: { label: "Request Workshop", href: "/start" },
+        secondaryCTA: null,
+        deliveryFormat: "On-site",
+        duration: "2 days",
+        whoItsFor: [],
+        idealParticipants: [],
+        prerequisites: [],
+        pain: { header: "", lead: "", tiles: [] },
+        scope: { header: "", summary: "", bullets: [], included: [] },
+        process: { header: "", steps: [] },
+        deliverables: { header: "", core: [], executive: [], enablement: [], addOns: [] },
+        price: { label: "Starting at", startingAt: 10000, display: "$10,000", timeline: "", whatIsIncluded: [] },
+        diagnostic: null,
+        competitiveIntel: null,
+        toolingNote: null,
+        outcomes: { header: "", bullets: [] },
+        beforeExample: "",
+        afterExample: "",
+        sampleDeliverables: { header: "", link: null, thumbs: [] },
+        faq: { header: "", items: [] },
+        seo: { title: "Cloud Readiness Sprint", description: "" },
+        displayOrder: 3,
+        serviceId: null,
+        solutionId: null,
+        bookingId: null,
+        sourceId: null,
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      },
+    ];
+
+    await page.route("**/api/workshops*", async (route) => {
+      await route.fulfill({ json: { items: workshops } });
+    });
+
+    await page.goto("/workshops", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("workshop-count")).toHaveText("Showing 3 of 3 workshops");
+
+    const allPill = page.getByTestId("filter-category-all");
+    const aiPill = page.getByTestId("filter-category-ai-strategy");
+    const cloudPill = page.getByTestId("filter-category-cloud-modernization");
+
+    await expect(allPill).toHaveAttribute("aria-pressed", "true");
+    await expect(aiPill).toHaveAttribute("aria-pressed", "false");
+    await expect(cloudPill).toHaveAttribute("aria-pressed", "false");
+
+    // Keyboard filter via Enter updates aria-pressed, count, and visible cards.
+    await activateWithKeyboard(cloudPill, "Enter");
+    await expect(cloudPill).toHaveAttribute("aria-pressed", "true");
+    await expect(allPill).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("workshop-count")).toHaveText("Showing 1 of 3 workshops");
+    await expect(
+      page.getByRole("heading", { name: "Cloud Readiness Sprint", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "AI Strategy Intensive", exact: true }),
+    ).toHaveCount(0);
+
+    // Switch category via Space.
+    await activateWithKeyboard(aiPill, "Space");
+    await expect(aiPill).toHaveAttribute("aria-pressed", "true");
+    await expect(cloudPill).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("workshop-count")).toHaveText("Showing 2 of 3 workshops");
+    await expect(
+      page.getByRole("heading", { name: "AI Strategy Intensive", exact: true }),
+    ).toBeVisible();
+
+    // Keyboard reset restores all workshops and hides the Reset filter button.
+    const resetBtn = page.getByTestId("filter-reset");
+    await expect(resetBtn).toBeVisible();
+    await activateWithKeyboard(resetBtn, "Enter");
+    await expect(allPill).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("workshop-count")).toHaveText("Showing 3 of 3 workshops");
+    await expect(resetBtn).toHaveCount(0);
+
+    // Workshop card link is keyboard-focusable.
+    const firstCardLink = page.locator('a[href="/workshops/ai-strategy-intensive"]');
+    await firstCardLink.focus();
+    await expect(firstCardLink).toBeFocused();
+  });
 });
 
 test.describe("Resources zero horizontal overflow at 375px and 1280px (light & dark)", () => {
@@ -761,6 +1145,9 @@ test.describe("Resources zero horizontal overflow at 375px and 1280px (light & d
     "/insights",
     "/search?q=ai",
     "/events",
+    "/items",
+    "/polaris",
+    "/workshops",
   ] as const;
 
   const VIEWPORTS = [
