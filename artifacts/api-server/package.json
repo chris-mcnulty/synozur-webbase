@@ -80,6 +80,7 @@
     "test:hubspot-sync": "node --import tsx --test src/lib/hubspotSync.test.ts && node --experimental-test-module-mocks --import tsx --test src/lib/hubspotSync.connectors.test.ts",
     "test:hubspot-hutk": "node --import tsx --test src/lib/hubspotSync.hutk.test.ts",
     "test:forms-hutk": "node --import tsx --test src/routes/forms.hutk.test.ts",
+    "test:forms-subscribe": "node --experimental-test-module-mocks --import tsx --test src/routes/forms.subscribe.test.ts",
     "test:hubspot-webhooks": "node --import tsx --test src/routes/hubspotWebhooks.test.ts",
     "test:image-attrs": "node --import tsx --test src/lib/imageAttributeRoundtrip.test.ts",
     "test:white-papers-publish": "node --import tsx --test src/routes/whitePapers.publish.test.ts",
